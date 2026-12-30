@@ -1,50 +1,66 @@
-"use client";
-
 import Link from "next/link";
-import { ArrowRight, Heart, Download, Smartphone } from "lucide-react";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
+import {
+  ArrowDown,
+  ArrowRight,
+  Heart,
+  Download,
+  Smartphone,
+  BookMarked,
+  CalendarDays,
+  ListChecks,
+  Sprout,
+} from "lucide-react";
 import { SeedMascot } from "@/components/reflections/PeaceDecor";
 import { SunDoodle, CloudDoodle } from "@/components/home/HomeDecor";
-import { Reveal } from "@/components/home/Reveal";
-import { SmoothScroll } from "@/components/home/SmoothScroll";
-import { Bounce } from "@/components/home/motion-kit";
-import { SceneTasks } from "@/components/home/scenes/SceneTasks";
-import { SceneCalendar } from "@/components/home/scenes/SceneCalendar";
-import { SceneReflect } from "@/components/home/scenes/SceneReflect";
-import { SceneDashboard } from "@/components/home/scenes/SceneDashboard";
+import { Tour } from "@/components/home/Tour";
+
+const features = [
+  {
+    name: "2027 Planner",
+    href: "/year",
+    Icon: BookMarked,
+    color: "bg-[#eee5fc] text-[#67459b]",
+    detail: "Upload a syllabus, review deadlines and track your goals.",
+  },
+  {
+    name: "Calendar",
+    href: "/calendar",
+    Icon: CalendarDays,
+    color: "bg-[#d9f1fa] text-[#136088]",
+    detail: "See classes, duty shifts and assignments on the same day.",
+  },
+  {
+    name: "Tasks",
+    href: "/tasks",
+    Icon: ListChecks,
+    color: "bg-[#ffe8be] text-[#875009]",
+    detail: "Pick a day, plan your work and start a focus session.",
+  },
+  {
+    name: "Reflections",
+    href: "/reflections",
+    Icon: Sprout,
+    color: "bg-[#e4efcc] text-[#44640b]",
+    detail: "Check in with yourself and look back on your week.",
+  },
+];
 
 const MARKER = { fontFamily: "var(--font-fredoka), ui-rounded, system-ui, sans-serif" } as const;
 
 export default function HomePage() {
   return (
-    <SmoothScroll>
-      <HomeContent />
-    </SmoothScroll>
-  );
-}
-
-function HomeContent() {
-  const reduce = useReducedMotion();
-
-  // Hero parallax: sun + headline drift at different speeds as you scroll away.
-  const { scrollY } = useScroll();
-  const heroTextY = useTransform(scrollY, [0, 700], [0, reduce ? 0 : 120]);
-  const sunY = useTransform(scrollY, [0, 700], [0, reduce ? 0 : -60]);
-  const sunScale = useTransform(scrollY, [0, 700], [1, reduce ? 1 : 1.25]);
-  const heroFade = useTransform(scrollY, [0, 500], [1, reduce ? 1 : 0]);
-
-  return (
-    <div className="peace-surface font-marker relative overflow-x-hidden">
+    <div className="home-landing peace-surface font-marker relative overflow-x-clip">
       {/* ---- HERO (Scene 0) ---- */}
-      <header className="relative z-30 px-5 md:px-8 py-4 flex flex-wrap items-center justify-between gap-y-2 max-w-6xl mx-auto">
+      <header className="relative z-30 px-4 md:px-8 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-y-2 max-w-6xl mx-auto">
         <div className="flex items-center gap-2.5">
           <SeedMascot className="w-9 h-9" />
           <span className="text-lg font-bold tracking-tight" style={MARKER}>
             Leadership OS
           </span>
         </div>
-        <nav className="flex items-center gap-2 md:gap-3">
+        <nav aria-label="Account" className="flex items-center gap-2 md:gap-3">
           <Link
+            prefetch={false}
             href="/download"
             className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full text-sm font-semibold text-black/70 hover:text-black hover:bg-black/[0.04] transition-colors"
             style={MARKER}
@@ -52,79 +68,107 @@ function HomeContent() {
             <Download className="w-4 h-4" /> Download
           </Link>
           <Link
+            prefetch={false}
             href="/login"
             className="inline-flex items-center min-h-[44px] px-4 rounded-full text-sm font-semibold text-black/70 hover:text-black hover:bg-black/[0.04] transition-colors"
             style={MARKER}
           >
             Sign In
           </Link>
-          <Bounce>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-full text-sm font-semibold text-black shadow-md transition-[filter] hover:brightness-105 bg-[#FFB400]"
-            >
-              Get Started <ArrowRight className="w-4 h-4" />
-            </Link>
-          </Bounce>
+
+          <Link
+            prefetch={false}
+            href="/login"
+            className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-full text-sm font-semibold text-black shadow-md transition-[filter] hover:brightness-105 bg-[#FFB400]"
+          >
+            Get Started <ArrowRight className="w-4 h-4" />
+          </Link>
         </nav>
       </header>
 
-      <section className="relative z-10 h-[92vh] flex flex-col items-center justify-center text-center px-5">
-        {/* soft clouds behind hero */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          <CloudDoodle className="absolute top-[16%] left-[6%] w-24 md:w-36 opacity-70 animate-soft-bob" />
-          <CloudDoodle className="absolute top-[26%] right-[8%] w-20 md:w-28 opacity-60 animate-soft-bob" />
-        </div>
+      <main>
+        <section className="relative z-10 min-h-[calc(100svh-4.25rem)] pt-8 pb-12 flex flex-col items-center justify-center text-center px-4">
+          {/* soft clouds behind hero */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            <CloudDoodle className="absolute top-[16%] left-[6%] w-24 md:w-36 opacity-70 animate-soft-bob" />
+            <CloudDoodle className="absolute top-[26%] right-[8%] w-20 md:w-28 opacity-60 animate-soft-bob" />
+          </div>
 
-        <motion.div style={{ y: sunY, scale: sunScale }} className="w-24 md:w-36">
-          <SunDoodle className="w-full animate-soft-bob" />
-        </motion.div>
+          <div className="w-24 md:w-36">
+            <SunDoodle className="w-full animate-soft-bob" />
+          </div>
 
-        <motion.div style={{ y: heroTextY, opacity: heroFade }} className="relative z-10">
-          <p className="mt-5 text-lg text-black/60" style={MARKER}>
-            hi! welcome to
-          </p>
-          <h1 className="text-5xl md:text-8xl font-bold tracking-tight leading-[1.02] mt-1" style={MARKER}>
-            your leadership,
-            <br />
-            <span className="text-[#527d00]">a happy little home.</span>
-          </h1>
-          <p className="mt-5 text-lg md:text-xl text-black/60 max-w-xl mx-auto leading-relaxed">
-            Tasks, calendar, reflections, and analytics for student leaders who
-            do it all. Scroll to see how it works.
-          </p>
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <Bounce>
+          <div className="relative z-10">
+            <p className="mt-5 text-lg text-black/60" style={MARKER}>
+              hi! welcome to
+            </p>
+            <h1
+              className="text-[clamp(2.35rem,11vw,6rem)] text-balance font-bold tracking-tight leading-[1.02] mt-1"
+              style={MARKER}
+            >
+              your leadership,
+              <br />
+              <span className="text-[#527d00]">a happy little home.</span>
+            </h1>
+            <p className="mt-5 text-base md:text-xl text-black/70 max-w-lg mx-auto leading-relaxed text-pretty">
+              Plan your classes, assignments and campus life in one place. Sign in on any device to
+              pick up where you left off.
+            </p>
+            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link
+                prefetch={false}
                 href="/login"
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] px-8 py-3 rounded-full text-black font-semibold shadow-md transition-[filter] hover:brightness-105 bg-[#7FB800]"
               >
                 Get Started <ArrowRight className="w-5 h-5" />
               </Link>
-            </Bounce>
+            </div>
           </div>
-        </motion.div>
 
-        {/* scroll cue */}
-        <motion.div
-          className="absolute bottom-8 left-1/2 -translate-x-1/2 text-black/60 text-sm font-semibold"
-          style={MARKER}
-          animate={reduce ? undefined : { y: [0, 8, 0] }}
-          transition={{ repeat: Infinity, duration: 1.6, ease: "easeInOut" }}
+          <a
+            href="#features"
+            className="mt-6 inline-flex items-center gap-2 px-4 min-h-11 font-semibold text-black/70 hover:text-black"
+          >
+            Explore features <ArrowDown className="w-4 h-4" aria-hidden="true" />
+          </a>
+        </section>
+
+        <section
+          id="features"
+          aria-labelledby="features-heading"
+          className="relative mx-auto max-w-5xl px-4 sm:px-8 pt-10"
         >
-          scroll to begin ↓
-        </motion.div>
-      </section>
+          <h2 id="features-heading" className="text-center text-3xl md:text-5xl font-bold mb-7">
+            Your week at a glance
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-5">
+            {features.map(({ name, href, Icon, color, detail }) => (
+              <Link
+                prefetch={false}
+                key={href}
+                href={href}
+                className="group flex gap-4 p-5 sm:p-6 rounded-3xl bg-white border border-black/10 shadow-sm hover:border-black/25"
+              >
+                <span
+                  className={`grid place-items-center size-12 sm:size-14 shrink-0 rounded-2xl -rotate-3 ${color}`}
+                >
+                  <Icon className="size-6 sm:size-7" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-xl font-bold flex items-center justify-between gap-1">
+                    {name}
+                    <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                  </h3>
+                  <p className="mt-1 text-black/70">{detail}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+        <Tour />
 
-      {/* ---- CINEMATIC SCROLL SCENES — real app features (Level 1) ---- */}
-      <SceneTasks />
-      <SceneCalendar />
-      <SceneReflect />
-      <SceneDashboard />
-
-      {/* ---- CTA (Scene 5) ---- */}
-      <section className="relative z-10 px-5 md:px-8 pt-16 pb-24 max-w-6xl mx-auto">
-        <Reveal>
+        {/* ---- CTA (Scene 5) ---- */}
+        <section className="relative z-10 px-5 md:px-8 pt-10 pb-12 max-w-6xl mx-auto">
           <div className="relative overflow-hidden rounded-[2rem] bg-white border border-black/5 shadow-sm px-6 py-14 md:py-16 text-center max-w-2xl mx-auto">
             <div
               className="absolute inset-0 opacity-[0.06] pointer-events-none bg-gradient-to-br from-[#FFB400] to-[#7FB800]"
@@ -136,25 +180,23 @@ function HomeContent() {
                 Ready to grow, one day at a time?
               </h2>
               <p className="mt-3 text-black/60 max-w-md mx-auto">
-                Join student leaders who use Leadership OS to plan events, build
-                community, and make a real impact on campus.
+                Join student leaders who use Leadership OS to plan events, build community, and make
+                a real impact on campus.
               </p>
-              <Bounce>
-                <Link
-                  href="/login"
-                  className="mt-7 inline-flex items-center justify-center gap-2 min-h-[44px] px-8 py-3 rounded-full text-black font-semibold shadow-md transition-[filter] hover:brightness-105 bg-[#FFB400]"
-                >
-                  Get Started — it&apos;s free <ArrowRight className="w-5 h-5" />
-                </Link>
-              </Bounce>
+
+              <Link
+                prefetch={false}
+                href="/login"
+                className="mt-7 inline-flex items-center justify-center gap-2 min-h-[44px] px-8 py-3 rounded-full text-black font-semibold shadow-md transition-[filter] hover:brightness-105 bg-[#FFB400]"
+              >
+                Get Started — it&apos;s free <ArrowRight className="w-5 h-5" />
+              </Link>
             </div>
           </div>
-        </Reveal>
-      </section>
+        </section>
 
-      {/* ---- Download the app ---- */}
-      <section id="download" className="relative z-10 px-5 md:px-8 pb-24 max-w-6xl mx-auto">
-        <Reveal>
+        {/* ---- Download the app ---- */}
+        <section id="download" className="relative z-10 px-5 md:px-8 pb-24 max-w-6xl mx-auto">
           <div className="relative overflow-hidden rounded-[2rem] bg-[#5BC0EB]/10 border border-[#5BC0EB]/20 px-6 py-12 md:py-14 max-w-3xl mx-auto">
             <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10 text-center md:text-left">
               <span className="inline-flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-white shadow-sm">
@@ -168,23 +210,22 @@ function HomeContent() {
                   Take it with you
                 </h2>
                 <p className="mt-2 text-black/60 max-w-md mx-auto md:mx-0">
-                  Add Leadership OS to your phone&apos;s home screen for a
-                  full-screen app — no download, works on iPhone &amp; Android.
+                  Add Leadership OS to your phone&apos;s home screen for a full-screen app — no
+                  download, works on iPhone &amp; Android.
                 </p>
-                <Bounce>
-                  <Link
-                    href="/download"
-                    className="mt-6 inline-flex items-center justify-center gap-2 min-h-[44px] px-7 py-3 rounded-full text-black font-semibold shadow-md transition-[filter] hover:brightness-105 bg-[#5BC0EB]"
-                  >
-                    <Download className="w-5 h-5" /> Get the app
-                  </Link>
-                </Bounce>
+
+                <Link
+                  prefetch={false}
+                  href="/download"
+                  className="mt-6 inline-flex items-center justify-center gap-2 min-h-[44px] px-7 py-3 rounded-full text-black font-semibold shadow-md transition-[filter] hover:brightness-105 bg-[#5BC0EB]"
+                >
+                  <Download className="w-5 h-5" /> Get the app
+                </Link>
               </div>
             </div>
           </div>
-        </Reveal>
-      </section>
-
+        </section>
+      </main>
       {/* ---- Footer ---- */}
       <footer className="relative z-10 border-t border-black/[0.06] py-8 px-5 md:px-8">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
@@ -193,13 +234,25 @@ function HomeContent() {
             <span className="text-sm text-black/60">&copy; 2026 Leadership OS</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-            <Link href="/download" className="text-sm text-black/60 hover:text-black transition-colors">
+            <Link
+              prefetch={false}
+              href="/download"
+              className="text-sm text-black/60 hover:text-black transition-colors"
+            >
               Download app
             </Link>
-            <Link href="/privacy" className="text-sm text-black/60 hover:text-black transition-colors">
+            <Link
+              prefetch={false}
+              href="/privacy"
+              className="text-sm text-black/60 hover:text-black transition-colors"
+            >
               Privacy
             </Link>
-            <Link href="/terms" className="text-sm text-black/60 hover:text-black transition-colors">
+            <Link
+              prefetch={false}
+              href="/terms"
+              className="text-sm text-black/60 hover:text-black transition-colors"
+            >
               Terms
             </Link>
             <a

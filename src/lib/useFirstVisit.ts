@@ -18,7 +18,7 @@ export function useFirstVisit(key: string): boolean {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) return;
+    if (reduce || window.matchMedia("(max-width: 1023px)").matches) return;
     const storageKey = `intro:${key}`;
     if (!sessionStorage.getItem(storageKey)) {
       sessionStorage.setItem(storageKey, "1");

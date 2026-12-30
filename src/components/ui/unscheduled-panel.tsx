@@ -15,6 +15,7 @@ interface UnscheduledTask {
 interface UnscheduledPanelProps {
   tasks: UnscheduledTask[];
   className?: string;
+  dateLabel?: string;
   onScheduleTask?: (taskId: string) => void;
 }
 
@@ -25,8 +26,8 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: "#6b7280",
 };
 
-export function UnscheduledPanel({ tasks, className, onScheduleTask }: UnscheduledPanelProps) {
-  const [isExpanded, setIsExpanded] = useState(true);
+export function UnscheduledPanel({ tasks, className, dateLabel, onScheduleTask }: UnscheduledPanelProps) {
+  const [isExpanded, setIsExpanded] = useState(!dateLabel);
   const unscheduled = tasks.filter((t) => t.status !== "done");
 
   if (unscheduled.length === 0) return null;
@@ -34,12 +35,12 @@ export function UnscheduledPanel({ tasks, className, onScheduleTask }: Unschedul
   return (
     <div className={cn("bg-white rounded-2xl shadow-sm border border-black/5 overflow-hidden", className)}>
       <button
-        onClick={() => setIsExpanded(!isExpanded)}
+        aria-expanded={isExpanded} onClick={() => setIsExpanded(!isExpanded)}
         className="flex items-center justify-between w-full px-3 py-2.5 hover:bg-black/[0.02] transition-colors"
       >
         <div className="flex items-center gap-2">
           <Calendar className="w-3.5 h-3.5 text-purple-500" />
-          <span className="text-xs font-semibold text-black/70">Unscheduled</span>
+          <span className="text-xs font-semibold text-black/70">Unscheduled{dateLabel ? " · Schedule for " + dateLabel : ""}</span>
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 font-bold">
             {unscheduled.length}
           </span>
@@ -74,7 +75,7 @@ export function UnscheduledPanel({ tasks, className, onScheduleTask }: Unschedul
                   <span className="text-[11px] text-black/70 truncate flex-1">{task.title}</span>
                   <button
                     onClick={(e) => { e.stopPropagation(); onScheduleTask?.(task.id); }}
-                    className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-medium transition-opacity hover:bg-purple-200"
+                    className="text-xs px-3 min-h-10 rounded bg-purple-100 text-purple-700 font-medium transition-opacity hover:bg-purple-200"
                   >
                     Schedule
                   </button>

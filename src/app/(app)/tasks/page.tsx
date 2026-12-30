@@ -343,7 +343,7 @@ export default function TasksPage() {
         {/* Headline */}
         <div className="intro-headline relative z-10 mt-4 md:mt-1 mb-2 text-center">
           <h1
-            className="text-5xl md:text-[4.875rem] leading-tight md:leading-[4.625rem] text-black"
+            className="text-[clamp(2.25rem,11vw,3rem)] xl:text-[4.875rem] leading-tight xl:leading-[4.625rem] text-black"
             style={{ fontFamily: "var(--font-instrument-serif), Georgia, serif" }}
           >
             PLAY. PLAN. DONE.
@@ -371,7 +371,7 @@ export default function TasksPage() {
           {/* Desktop shelf — each tape "opens" on hover: it lifts, its width
               grows and the day's cover art slides out from behind the spine,
               like pulling a cassette off the shelf. */}
-          <div className="hidden md:flex items-end justify-center gap-2.5 h-[540px]">
+          <div className="hidden xl:flex items-end justify-center gap-2.5 h-[540px]">
             {TAPES.map((t) => (
               <motion.button
                 key={t.day}
@@ -428,10 +428,11 @@ export default function TasksPage() {
           </div>
 
           {/* Mobile shelf - horizontal scroll with first tape expanded */}
-          <div className="md:hidden flex items-end overflow-x-auto w-full px-6 py-8 gap-2">
+          <div className="xl:hidden flex items-end overflow-x-auto w-full px-5 py-6 gap-2">
             {TAPES.map((t, i) => (
               <motion.button
                 key={t.day}
+                aria-label={`Open ${t.day} tasks`}
                 onClick={() => openTape(t.index)}
                 whileTap={micro.reduce ? undefined : { scale: 0.96 }}
                 transition={SPRING}
@@ -674,7 +675,7 @@ export default function TasksPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 flex-1">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 flex-1">
             <KanbanColumn title="To Do" count={todoTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-black/60" tasks={todoTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={(t) => { setFocusTask(t); setFocusRunning(true); if (t.status === "todo") updateTaskStatus(t, "in_progress"); }} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="todo" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="in_progress" prevStatus={null} />
             <KanbanColumn title="In Progress" count={inProgressTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-amber-500" tasks={inProgressTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={(t) => { setFocusTask(t); setFocusRunning(true); }} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="in_progress" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="done" prevStatus="todo" />
             <KanbanColumn title="Done" count={doneTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-green-500" tasks={doneTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={() => {}} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="done" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus={null} prevStatus="in_progress" />
@@ -775,7 +776,7 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
       draggable
       // Native HTML5 drag — motion's onDragStart is gesture-typed, so cast to preserve the existing drag payload.
       onDragStart={(e: unknown) => { const ev = e as React.DragEvent<HTMLDivElement>; ev.dataTransfer.setData("text/plain", task.id); ev.dataTransfer.effectAllowed = "move"; }}
-      className={`group relative overflow-hidden p-3 pl-4 rounded-xl bg-white border border-black/5 shadow-sm hover:shadow-md hover:bg-white cursor-grab active:cursor-grabbing ${isDone ? "opacity-50" : ""}`}
+      className={`group task-card relative overflow-hidden p-3 pl-4 rounded-xl bg-white border border-black/5 shadow-sm hover:shadow-md hover:bg-white cursor-grab active:cursor-grabbing ${isDone ? "opacity-50" : ""}`}
     >
       {/* Priority accent bar — colour-coded so priority is obvious on the board. */}
       <span
@@ -784,20 +785,20 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
         aria-hidden="true"
       />
       <div className="flex items-start gap-2">
-        <button onClick={() => { if (isDone && prevStatus) onStatusChange(task, prevStatus); else if (nextStatus) onStatusChange(task, nextStatus); }} className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isDone ? "border-transparent text-white" : "border-black/25 hover:border-black/50"}`} style={isDone ? { backgroundColor: accent } : undefined}>
+        <button aria-label={`${isDone ? "Reopen" : nextStatus === "done" ? "Complete" : "Start"} ${task.title}`} onClick={() => { if (isDone && prevStatus) onStatusChange(task, prevStatus); else if (nextStatus) onStatusChange(task, nextStatus); }} className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isDone ? "border-transparent text-white" : "border-black/25 hover:border-black/50"}`} style={isDone ? { backgroundColor: accent } : undefined}>
           {isDone && <Check className="w-3 h-3" />}
         </button>
         <div className="flex-1 min-w-0">
           <button onClick={() => onEdit(task)} className="text-left w-full">
             <p className={`text-sm font-medium leading-tight line-clamp-2 ${isDone ? "line-through text-black/40" : "text-black"}`}>{task.title}</p>
           </button>
-          <div className="flex items-center justify-between mt-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-1 mt-2.5">
             <div className="flex items-center gap-1.5">
               {task.hours && <span className="text-[11px] text-black/35">{task.hours * 60} min</span>}
               {task.recurrence && <RotateCcw className="w-3 h-3 text-black/30" />}
-              <button onClick={() => { const idx = priorities.indexOf(task.priority); onPriorityChange(task, priorities[(idx + 1) % priorities.length]); }} className="hover:opacity-70"><PriorityDot priority={task.priority} /></button>
+              <button aria-label={`Change priority for ${task.title}, currently ${task.priority}`} onClick={() => { const idx = priorities.indexOf(task.priority); onPriorityChange(task, priorities[(idx + 1) % priorities.length]); }} className="hover:opacity-70"><PriorityDot priority={task.priority} /></button>
             </div>
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
               {!isDone && <button onClick={() => onStartFocus(task)} className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-black/5 transition-colors" title="Start focus"><Play className="w-3.5 h-3.5 text-black/50" /></button>}
               <button onClick={() => onDelete(task)} aria-label={`Delete ${task.title}`} className="w-7 h-7 flex items-center justify-center rounded-full bg-black/5 text-black/40 hover:bg-red-50 hover:text-red-500 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
             </div>

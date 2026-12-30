@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCalendars, SubCalendar, CalendarTag, calHex } from "@/lib/useCalendars";
 import { useSyncedSetting } from "@/lib/synced-setting";
+import { Agenda } from "@/components/calendar/Agenda";
 import { CalendarEngineHost } from "@/components/calendar/engines";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { BlurFade } from "@/components/ui/blur-fade";
@@ -249,6 +250,20 @@ export default function CalendarPage() {
   const [selectedClass, setSelectedClass] = useState<ClassBlock | null>(null);
   const [editingClass, setEditingClass] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  // App routes mount after authentication. Follow viewport changes until the
+  // user deliberately picks a presentation, keeping their date and filters.
+  const [compact, setCompact] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches
+  );
+  const [presentation, setPresentation] = useState<"agenda" | "grid" | null>(null);
+  const agenda = presentation ? presentation === "agenda" : compact;
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const update = () => setCompact(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const { calendars, addCalendar, deleteCalendar, updateCalendar, addTag, setTagColor, deleteTag, getCalendarColor, getTagsForCalendar, COLOR_OPTIONS } = useCalendars();
   const [editCal, setEditCal] = useState<SubCalendar | null>(null);
 
@@ -548,7 +563,7 @@ export default function CalendarPage() {
         {/* View Selector */}
         <div className="flex flex-wrap gap-2 items-center justify-between mt-4">
           <AnimatedTabs
-            className="intro-cal-tabs"
+            className="intro-cal-tabs max-sm:flex-1"
             tabs={[
               { id: "day", label: "Day" },
               { id: "5day", label: "5-Day" },
@@ -558,10 +573,19 @@ export default function CalendarPage() {
             activeTab={view}
             onTabChange={(id) => setView(id as View)}
           />
+          <div role="group" aria-label="Schedule layout" className="flex rounded-full bg-violet-100/70 p-1 text-sm">
+            {(["agenda", "grid"] as const).map(mode => (
+              <button key={mode} type="button" aria-pressed={agenda === (mode === "agenda")}
+                className="rounded-full px-3 min-h-9 font-medium text-violet-900 aria-pressed:bg-violet-800 aria-pressed:text-white"
+                onClick={() => setPresentation(mode)}>
+                {mode === "agenda" ? "Agenda" : "Grid"}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-1">
             <motion.button
               aria-label="Previous period" onClick={() => navigate(-1)}
-              className="p-2 rounded-full hover:bg-black/5 text-black/60 transition-colors"
+              className="p-3 rounded-full hover:bg-black/5 text-black/60 transition-colors"
               whileHover={{ x: -3, scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
             >
@@ -579,7 +603,7 @@ export default function CalendarPage() {
             <FocusModeToggle isActive={focusMode} onToggle={() => setFocusMode(!focusMode)} />
             <motion.button
               aria-label="Next period" onClick={() => navigate(1)}
-              className="p-2 rounded-full hover:bg-black/5 text-black/60 transition-colors"
+              className="p-3 rounded-full hover:bg-black/5 text-black/60 transition-colors"
               whileHover={{ x: 3, scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
             >
@@ -589,7 +613,7 @@ export default function CalendarPage() {
         </div>
 
         {/* Week Stats */}
-        {!focusMode && <WeekStats
+        {!focusMode && !compact && <WeekStats
           totalClasses={classes.length}
           totalEvents={filteredEvents.filter(e => !e.id.startsWith("task_")).length}
           totalHours={weeklyHours}
@@ -616,14 +640,14 @@ export default function CalendarPage() {
                 >
                   {cal.name}
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); setEditCal(cal); }} className="ml-0.5 w-6 h-6 rounded-full text-black/50 hover:text-black items-center justify-center flex transition-colors" title={"Edit "+cal.name+" calendar"}>
-                  <Pencil className="w-2.5 h-2.5" />
+                <button onClick={(e) => { e.stopPropagation(); setEditCal(cal); }} className="ml-0.5 w-8 h-8 rounded-full text-black/60 hover:text-black items-center justify-center flex transition-colors" title={"Edit "+cal.name+" calendar"}>
+                  <Pencil className="size-3.5" />
                 </button>
               </div>
             );
           })}
           {showAddCalendar ? (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-2">
               <input aria-label="New calendar name" maxLength={50} autoFocus value={newCalName} onChange={(e) => setNewCalName(e.target.value)} placeholder="Name..." className="h-6 w-24 px-2 text-xs border border-black/20 rounded-full bg-white text-black focus:outline-none focus:ring-1 focus:ring-black/30" onKeyDown={(e) => { if (e.key === "Enter" && newCalName.trim()) { createCalendar(); } }} onBlur={() => { if (!newCalName) setShowAddCalendar(false); }} />
               <div className="flex gap-0.5">
                 {COLOR_OPTIONS.slice(0, 6).map((c) => (
@@ -648,7 +672,7 @@ export default function CalendarPage() {
               const hex = calHex(tag.color);
               const on = activeTag === tag.name;
               return (
-                <div key={tag.name} className="group relative">
+                <div key={tag.name} className="group relative flex items-center">
                   <button
                     onClick={() => setActiveTag(on ? null : tag.name)}
                     className="px-2 py-0.5 rounded-full text-[11px] font-semibold transition-all"
@@ -656,8 +680,8 @@ export default function CalendarPage() {
                   >
                     {tag.name}
                   </button>
-                  {selectedCalendar && <button aria-label={"Remove "+tag.name+" filter"} onClick={() => handleDeleteTag(tag.name)} className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-400 text-white items-center justify-center text-[7px] hidden group-hover:flex">
-                    <X className="w-2 h-2" />
+                  {selectedCalendar && <button aria-label={"Remove "+tag.name+" filter"} onClick={() => handleDeleteTag(tag.name)} className="flex items-center justify-center size-7 rounded-full text-red-700 hover:bg-red-50 focus-visible:bg-red-50">
+                    <X className="size-3.5" />
                   </button>}
                 </div>
               );
@@ -684,7 +708,7 @@ export default function CalendarPage() {
       </motion.header>
 
       {/* Focus Suggestion */}
-      {!focusMode && (view === "week" || view === "5day") && (
+      {!compact && !focusMode && (view === "week" || view === "5day") && (
         <div className="max-w-7xl mx-auto mb-4">
           <FocusSuggestion gaps={focusGaps} />
         </div>
@@ -694,6 +718,20 @@ export default function CalendarPage() {
       <div className="max-w-7xl mx-auto flex gap-4">
         {/* Calendar Area */}
         <div className="flex-1 min-w-0">
+          {!focusMode && <div className="xl:hidden space-y-2 mb-3">
+            <UnscheduledPanel
+              dateLabel={format(currentDate, "MMM d")}
+              onScheduleTask={id=>taskAction(id)}
+              tasks={tasks.filter(t => !t.dueDate)}
+            />
+            {classes.length > 0 && (
+              <details className="rounded-2xl bg-white border border-black/10 text-sm">
+                <summary className="cursor-pointer font-medium px-4 py-3">Manage classes ({classes.length})</summary>
+                {classes.map(cls => <button key={cls.id} onClick={() => setSelectedClass(cls)}
+                  className="block w-full text-left px-4 py-3 border-t [overflow-wrap:anywhere]">{cls.title} · {cls.days.join(", ")}</button>)}
+              </details>
+            )}
+          </div>}
           {loading ? (
             <div className="text-center text-black/40 py-12">
               <motion.div
@@ -703,6 +741,15 @@ export default function CalendarPage() {
               />
               <p className="mt-2 text-sm">Loading schedule...</p>
             </div>
+          ) : agenda ? (
+            <Agenda start={start} end={end} items={visibleRows}
+              onAdd={day => handleTimeSlotClick(day, 9)}
+              onOpen={item => {
+                const cls = findClassForEventId(item.id, classes);
+                if (cls) setSelectedClass(cls);
+                else setSelectedEvent(item);
+              }}
+            />
           ) : (
             <BlurFade key={`engine-ilamy-${view}`} duration={0.3}>
               <CalendarEngineHost
@@ -831,7 +878,7 @@ export default function CalendarPage() {
                     <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: cls.color }} />
                     <span className="text-xs text-black/70 flex-1 truncate">{cls.title}</span>
                     <span className="text-[9px] text-black/30 group-hover:hidden">{cls.days.join(", ")}</span>
-                    <button onClick={(e) => { e.stopPropagation(); deleteClass(cls.id); }} className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-500 transition-opacity">
+                    <button onClick={(e) => { e.stopPropagation(); deleteClass(cls.id); }} aria-label={`Delete ${cls.title}`} className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 text-red-600 transition-opacity">
                       <X className="w-3 h-3" />
                     </button>
                   </div>

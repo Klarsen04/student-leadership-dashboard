@@ -22,6 +22,7 @@ export function ParticlesBg({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (window.matchMedia("(max-width: 1023px), (prefers-reduced-motion: reduce)").matches) return;
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;

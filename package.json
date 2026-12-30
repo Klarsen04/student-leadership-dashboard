@@ -15,6 +15,11 @@
   },
   "dependencies": {
     "@aikidosec/firewall": "1.8.35",
+    "@fontsource-variable/caveat": "6.0.1",
+    "@fontsource-variable/fredoka": "6.0.0",
+    "@fontsource-variable/inter": "6.0.1",
+    "@fontsource/instrument-serif": "6.0.0",
+    "@fontsource/patrick-hand": "6.0.1",
     "@gsap/react": "^2.1.2",
     "@hookform/resolvers": "^5.7.1",
     "@ilamy/calendar": "^2.0.3",

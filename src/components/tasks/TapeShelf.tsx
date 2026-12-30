@@ -112,21 +112,22 @@ interface DayTabsProps {
 
 function DayTabs({ selectedDay, onSelectDay }: DayTabsProps) {
   return (
-    <div className="flex gap-1 overflow-auto pb-3 scrollbar-none">
+    <div className="grid grid-cols-7 gap-0.5 pb-3">
       {TAPES.map((tape) => {
         const isActive = tape.index === selectedDay;
         return (
           <button
             key={tape.day}
+            aria-label={tape.day} aria-pressed={isActive}
             onClick={() => onSelectDay(tape.index)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+            className={`flex min-w-0 min-h-11 items-center justify-center gap-1 px-0.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-all ${
               isActive
                 ? "text-white shadow-lg"
                 : "border border-black/10 text-black/60 hover:text-black hover:border-black/20"
             }`}
             style={isActive ? { backgroundColor: `rgb(${tape.accentRgb})` } : undefined}
           >
-            <span className={`w-0.5 h-4 rounded-full ${isActive ? "bg-white/60" : tape.spineColor}`} />
+            <span className={`hidden sm:block w-0.5 h-4 rounded-full ${isActive ? "bg-white/60" : tape.spineColor}`} />
             {tape.short}
           </button>
         );
