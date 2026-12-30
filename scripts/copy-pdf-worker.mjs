@@ -21,22 +21,11 @@ import { fileURLToPath } from "url";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const nm = path.join(repoRoot, "node_modules");
 
-const files = [
-  { out: "pdf.min.mjs", from: ["pdfjs-dist/build/pdf.min.mjs", "pdfjs-dist/legacy/build/pdf.min.mjs"] },
-  { out: "pdf.worker.min.mjs", from: ["pdfjs-dist/build/pdf.worker.min.mjs", "pdfjs-dist/legacy/build/pdf.worker.min.mjs"] },
-];
-
+// Keep both halves on the same compatibility build for browsers without Uint8Array.toHex.
 fs.mkdirSync(path.join(repoRoot, "public"), { recursive: true });
-for (const f of files) {
-  const src = f.from.map((r) => path.join(nm, r)).find((p) => fs.existsSync(p));
-  if (!src) {
-    console.error(
-      `[copy-pdf-worker] ${f.out} not found in pdfjs-dist — importing PDFs would fail at runtime.\n` +
-        `  Looked in: ${f.from.join(", ")}\n` +
-        `  Run \`npm install\`, or check whether pdfjs-dist moved its build output.`,
-    );
-    process.exit(1);
-  }
-  fs.copyFileSync(src, path.join(repoRoot, "public", f.out));
-  console.log(`[copy-pdf-worker] ${path.relative(repoRoot, src)} → public/${f.out}`);
+for (const name of ["pdf.min.mjs", "pdf.worker.min.mjs"]) {
+  fs.copyFileSync(
+    path.join(nm, "pdfjs-dist", "legacy", "build", name),
+    path.join(repoRoot, "public", name)
+  );
 }

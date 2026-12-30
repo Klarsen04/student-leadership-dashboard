@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 export const createTaskSchema = z.object({
-  title: z.string().min(1).max(500),
+  title: z.string().trim().min(1).max(500),
   description: z.string().max(2000).optional(),
   dueDate: z.string().optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
+  status: z.enum(["todo", "in_progress", "done"]).default("todo"),
   role: z.string().max(50).default("Personal"),
   hours: z.number().min(0).max(24).nullable().optional(),
   recurrence: z.enum(["daily", "weekdays", "weekly", "biweekly", "monthly"]).nullable().optional(),
@@ -13,8 +14,9 @@ export const createTaskSchema = z.object({
 });
 
 export const updateTaskSchema = z.object({
+  focusMinutes: z.number().int().min(1).max(60).optional(),
   id: z.string().min(1),
-  title: z.string().min(1).max(500).optional(),
+  title: z.string().trim().min(1).max(500).optional(),
   description: z.string().max(2000).nullable().optional(),
   dueDate: z.string().nullable().optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
@@ -24,7 +26,7 @@ export const updateTaskSchema = z.object({
   recurrence: z.enum(["daily", "weekdays", "weekly", "biweekly", "monthly"]).nullable().optional(),
   recurrenceEnd: z.string().nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
-});
+}).refine(row => row.focusMinutes === undefined || Object.keys(row).length === 2);
 
 export const createPersonSchema = z.object({
   name: z.string().min(1).max(200),

@@ -147,8 +147,8 @@ export default function SettingsPage() {
             <Bounce lift={-2}>
               <button
                 onClick={() => {
-                  if(!semForm.name.trim() || !semForm.startDate || !semForm.endDate || semForm.endDate<semForm.startDate) {
-                    toast.error("Check the semester name and dates.");return;
+                  if(!semForm.name.trim() || !semForm.startDate || !semForm.endDate || semForm.endDate<semForm.startDate || (semForm.examStart && (semForm.examStart<semForm.startDate || semForm.examStart>semForm.endDate))) {
+                    toast.error("Check the term dates. Exam week must fall within the term, or you can leave it blank.");return;
                   }
                   updateSemester(semForm);
                   setSemForm(null);
