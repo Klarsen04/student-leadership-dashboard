@@ -1,6 +1,6 @@
 // Bump this when the precache list or SW logic changes so old caches (which
 // referenced now-removed routes like /goals, /people) are dropped on activate.
-const CACHE_NAME = "slo-v2";
+const CACHE_NAME = "slo-v3";
 const PRECACHE_URLS = ["/dashboard", "/calendar", "/tasks", "/reflections"];
 
 self.addEventListener("install", (event) => {
@@ -36,6 +36,8 @@ self.addEventListener("fetch", (event) => {
   // Only fetch same-origin requests to prevent SSRF
   try {
     const requestUrl = new URL(event.request.url);
+    // Private account APIs, including uploaded syllabi, must not enter shared device caches.
+    if (requestUrl.pathname.startsWith("/api/")) return;
     if (requestUrl.origin !== self.location.origin) {
       return;
     }

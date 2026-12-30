@@ -1,4 +1,5 @@
 "use client";
+import { allTasks as loadAllTasks } from "@/lib/year/allTasks";
 
 import { useEffect, useState, useMemo, useRef } from "react";
 import {
@@ -348,14 +349,13 @@ export default function CalendarPage() {
     try {
       const [evRes, taskRes] = await Promise.all([
         fetch(`/api/calendar?start=${start.toISOString()}&end=${end.toISOString()}`),
-        fetch("/api/tasks?limit=100"),
+        loadAllTasks(),
       ]);
       const calEvents = evRes.ok ? await evRes.json() : [];
       let taskEvents: CalendarEvent[] = [];
       let allTasks: Task[] = [];
-      if (taskRes.ok) {
-        const taskData = await taskRes.json();
-        const rawTasks = taskData.tasks || taskData;
+      if (taskRes) {
+        const rawTasks = taskRes;
         allTasks = rawTasks;
         taskEvents = rawTasks
           .filter((t: any) => t.dueDate && t.status !== "done")

@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   const [rawTasks, total] = await Promise.all([
     prisma.task.findMany({
       where,
-      orderBy: [{ dueDate: "asc" }],
+      orderBy: [{ dueDate: "asc" }, { id: "asc" }],
       skip: (page - 1) * limit,
       take: limit,
     }),
