@@ -1,61 +1,39 @@
-// Bump this when the precache list or SW logic changes so old caches (which
-// referenced now-removed routes like /goals, /people) are dropped on activate.
-const CACHE_NAME = "slo-v3";
-const PRECACHE_URLS = ["/dashboard", "/calendar", "/tasks", "/reflections"];
+// Installing the app should never fetch signed-in pages or cache a redirect
+// to login. Only immutable, public build assets are shared across accounts.
+const CACHE_NAME = "slo-v4";
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      // Cache each URL independently: cache.addAll() rejects the whole install
-      // if ANY single request fails (404, auth redirect), which previously left
-      // the SW uninstalled. Per-URL allSettled tolerates individual misses.
-      Promise.allSettled(
-        PRECACHE_URLS.map((url) =>
-          fetch(url, { redirect: "follow" }).then((res) => {
-            if (res.ok) return cache.put(url, res);
-          })
-        )
-      )
-    )
-  );
-  self.skipWaiting();
-});
+self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter(key => key.startsWith("slo-") && key !== CACHE_NAME);
+    await Promise.all(old.map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-
-  // Only fetch same-origin requests to prevent SSRF
-  try {
-    const requestUrl = new URL(event.request.url);
-    // Private account APIs, including uploaded syllabi, must not enter shared device caches.
-    if (requestUrl.pathname.startsWith("/api/")) return;
-    if (requestUrl.origin !== self.location.origin) {
-      return;
-    }
-  } catch {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(() => new Response(
+      '<!DOCTYPE html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · Leadora</title><main style="font:18px system-ui;padding:2em;color:#403952;background:#fffaf5"><h1>You’re offline</h1><p>Reconnect to open your Leadora account and sync your schedule.</p><a href="">Try again</a></main></html>',
+      { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } }
+    )));
     return;
   }
-
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok && event.request.url.startsWith(self.location.origin)) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  if (!url.pathname.startsWith("/_next/static/")) return;
+  event.respondWith((async () => {
+    const cached = await caches.match(request, { cacheName: CACHE_NAME }).catch(() => undefined);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok && !response.redirected && response.headers.get("cache-control")?.includes("immutable")) {
+      const copy = response.clone();
+      await caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
+    }
+    return response;
+  })());
 });
 
 self.addEventListener("push", (event) => {

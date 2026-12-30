@@ -28,7 +28,7 @@ export function useIntroReflect(_key: string): boolean {
   const [play, setPlay] = useState(false);
 
   useIsomorphicLayoutEffect(() => {
-    if (reduce) return;
+    if (reduce || window.matchMedia("(max-width: 1023px)").matches) return;
     setPlay(true);
     // Mount-only: trigger the entrance on every mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps

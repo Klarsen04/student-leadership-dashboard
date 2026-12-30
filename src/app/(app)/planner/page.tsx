@@ -599,7 +599,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
           <div>
             <div className="flex items-center gap-2.5">
               <NotebookPen className="w-6 h-6 text-[#c98a00]" />
-              <h1 className="text-2xl md:text-3xl font-bold text-black" style={MARKER}>Your planners</h1>
+              <h1 className="text-2xl md:text-3xl font-bold text-black" style={MARKER}>Your notebooks</h1>
             </div>
             <p className="text-black/45 text-[13px] mt-1">Pick a notebook — each one keeps its own handwriting.</p>
           </div>
@@ -692,10 +692,10 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
         onChange={(e) => onImport(e.target.files?.[0])}
       />
       {/* Clears the app's mobile bottom nav, which is 4rem tall and sits above this. */}
-      <div className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 px-2 py-2 rounded-full bg-white/85 backdrop-blur border border-black/5 shadow-lg">
+      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 px-2 py-2 rounded-full bg-white/85 backdrop-blur border border-black/5 shadow-lg">
         <button
           onClick={() => setDialog({ mode: "new" })}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-full text-[13px] font-semibold text-black/70 hover:bg-black/5 transition-colors"
+          className="flex items-center gap-2 px-2 md:px-3.5 py-2 min-h-11 whitespace-nowrap rounded-full text-[13px] font-semibold text-black/70 hover:bg-black/5 transition-colors"
           style={MARKER}
         >
           <Plus className="w-4 h-4 text-[#7FB800]" /> New notebook
@@ -703,14 +703,14 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
         <button
           onClick={() => fileInput.current?.click()}
           disabled={importing}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-full text-[13px] font-semibold text-black/70 hover:bg-black/5 transition-colors disabled:opacity-50"
+          className="flex items-center gap-2 px-2 md:px-3.5 py-2 min-h-11 whitespace-nowrap rounded-full text-[13px] font-semibold text-black/70 hover:bg-black/5 transition-colors disabled:opacity-50"
           style={MARKER}
         >
           <FilePlus2 className="w-4 h-4 text-[#8A6DE9]" /> {importing ? "Importing…" : "Import PDF"}
         </button>
         <a
           href="/dashboard"
-          className="flex items-center gap-2 px-3.5 py-2 rounded-full text-[13px] font-semibold text-black/70 hover:bg-black/5 transition-colors"
+          className="hidden md:flex items-center gap-2 px-2 md:px-3.5 py-2 min-h-11 whitespace-nowrap rounded-full text-[13px] font-semibold text-black/70 hover:bg-black/5 transition-colors"
           style={MARKER}
         >
           <Home className="w-4 h-4 text-[#c98a00]" /> Dashboard

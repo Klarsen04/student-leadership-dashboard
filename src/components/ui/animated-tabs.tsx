@@ -59,6 +59,7 @@ export function AnimatedTabs({ tabs, activeTab, onTabChange, className }: Animat
           <button
             key={tab.id}
             ref={(el) => { if (el) buttonRefs.current.set(tab.id, el); }}
+            aria-pressed={isActive}
             onClick={() => onTabChange(tab.id)}
             className={cn(
               "relative z-10 px-3 py-1.5 rounded-full text-xs font-medium transition-colors duration-200",

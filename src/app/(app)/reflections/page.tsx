@@ -120,7 +120,7 @@ export default function ReflectionsPage() {
       {screen === "welcome" && (
         <div className="w-full max-w-4xl flex flex-col items-center">
           {/* Tab switcher + history link */}
-          <div className="mt-2 mb-2 flex items-center gap-2">
+          <div className="mt-2 mb-2 flex flex-wrap justify-center items-center gap-2">
             <div className="inline-flex items-center gap-1 rounded-full bg-white border border-black/5 p-1 shadow-sm">
               <TabButton active={tab === "reflect"} onClick={() => setTab("reflect")} icon={<BookOpen className="w-4 h-4" />}>
                 Reflect

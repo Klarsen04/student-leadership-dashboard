@@ -1,5 +1,7 @@
 "use client";
 
+import { SessionProvider } from "@/components/SessionProvider";
+import { Toaster } from "sonner";
 import { useSettingsAccount } from "@/lib/synced-setting";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -9,6 +11,15 @@ import { BottomNav } from "@/components/BottomNav";
 import { AnimatedBackground } from "@/components/AnimatedBackground";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <SessionProvider>
+      <SignedInShell>{children}</SignedInShell>
+      <Toaster richColors position="top-center" />
+    </SessionProvider>
+  );
+}
+
+function SignedInShell({ children }: { children: React.ReactNode }) {
   const { status, data } = useSession();
   const ready=useSettingsAccount(data?.user?.id);
   const router = useRouter();

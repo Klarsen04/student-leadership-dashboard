@@ -1277,6 +1277,10 @@ export default function Home() {
         </div>
       </header>
       <nav aria-label="Planner sections" className="yrNav">
+        <select aria-label="Planner section" className="mobileSections"
+          value={academic ? "Assignments" : page} onChange={e => go(e.target.value)}>
+          {tabOptions.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+        </select>
         {tabOptions.map(([v, n]) => (
           <button
             key={v}

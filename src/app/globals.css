@@ -327,3 +327,46 @@
 .font-marker {
   font-family: var(--font-fredoka), ui-rounded, "Segoe UI Rounded", system-ui, sans-serif;
 }
+
+/* Keep the public page immediately readable without a JS animation runtime. */
+.home-landing a:focus-visible {
+  outline: 3px solid #67459b;
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-landing a:not(footer a) {
+    transition: transform 180ms ease, filter 180ms ease;
+  }
+  .home-landing a:not(footer a):hover { transform: translateY(-2px); }
+  .home-landing a:not(footer a):active { transform: scale(.98); }
+}
+@media (max-width: 799px), (max-height: 599px), (prefers-reduced-motion: reduce) {
+  .home-tour { display: none; }
+}
+
+/* Keep text fields legible when a mobile keyboard opens. */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  textarea, select, .yr :is(input:not([type="checkbox"]), textarea, select) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+  .intro-cal-tabs button { min-height: 38px; flex: 1; white-space: nowrap; }
+  .task-card :is(button, div).opacity-0 { opacity: 1; }
+  .task-card button { min-height: 36px; min-width: 36px; }
+  .task-card button.rounded-full { min-width: 30px; min-height: 30px; }
+  .task-card button.text-black\/35 { color: #53505b; }
+  [role="dialog"] :is(input, textarea, select) { scroll-margin-block: 3rem; }
+}
+@media (hover: none) {
+  .task-card :is(button, div).opacity-0 { opacity: 1; }
+}
+@media (max-width: 767px) {
+  html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  body { padding-top: env(safe-area-inset-top); }
+  .home-landing header { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+  .home-landing footer { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
+  [role="dialog"][data-state] { padding: 1rem; border-radius: 1rem; }
+  [role="dialog"] h2 { padding-inline: 1.5rem; }
+}

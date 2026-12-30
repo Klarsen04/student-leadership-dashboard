@@ -30,7 +30,7 @@ export function useIntroCalEntrance(root: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) return; // reduced motion: never animate
+    if (reduce || window.matchMedia("(max-width: 1023px)").matches) return;
     try {
       if (sessionStorage.getItem(SESSION_KEY)) return; // already played this session
       sessionStorage.setItem(SESSION_KEY, "1");

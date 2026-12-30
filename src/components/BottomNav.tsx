@@ -37,7 +37,7 @@ export function BottomNav() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [moreOpen]);
 
-  const moreActive = moreNav.some((item) => pathname === item.href);
+  const moreActive = moreNav.some((item) => pathname === item.href || pathname.startsWith(item.href + "/"));
 
   return (
     <nav aria-label="Mobile navigation" className="md:hidden pb-[env(safe-area-inset-bottom)] fixed bottom-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-xl border-t border-border">
@@ -56,7 +56,7 @@ export function BottomNav() {
                 href={item.href} aria-current={active?"page":undefined}
                 className={cn(
                   "relative flex flex-col items-center justify-center gap-0.5 min-w-[44px] min-h-[44px] px-2 py-1 rounded-xl transition-colors",
-                  active ? "text-purple-500" : "text-muted-foreground active:text-foreground"
+                  active ? "text-purple-700" : "text-muted-foreground active:text-foreground"
                 )}
               >
                 <motion.span
@@ -74,7 +74,7 @@ export function BottomNav() {
                       animate={{ scale: 1, opacity: 1 }}
                       exit={micro.reduce ? undefined : { scale: 0, opacity: 0 }}
                       transition={SOFT_SPRING}
-                      className="absolute bottom-1.5 w-1 h-1 rounded-full bg-purple-400"
+                      className="absolute bottom-0 w-1 h-1 rounded-full bg-purple-400"
                     />
                   )}
                 </AnimatePresence>
@@ -90,7 +90,7 @@ export function BottomNav() {
             transition={SPRING}
             className={cn(
               "relative flex flex-col items-center justify-center gap-0.5 min-w-[44px] min-h-[44px] px-2 py-1 rounded-xl transition-colors",
-              moreActive || moreOpen ? "text-purple-500" : "text-muted-foreground active:text-foreground"
+              moreActive || moreOpen ? "text-purple-700" : "text-muted-foreground active:text-foreground"
             )}
           >
             <motion.span
@@ -108,7 +108,7 @@ export function BottomNav() {
                   animate={{ scale: 1, opacity: 1 }}
                   exit={micro.reduce ? undefined : { scale: 0, opacity: 0 }}
                   transition={SOFT_SPRING}
-                  className="absolute bottom-1.5 w-1 h-1 rounded-full bg-purple-400"
+                  className="absolute bottom-0 w-1 h-1 rounded-full bg-purple-400"
                 />
               )}
             </AnimatePresence>
@@ -131,7 +131,7 @@ export function BottomNav() {
                     className={cn(
                       "flex items-center gap-3 px-4 py-3 text-sm transition-colors",
                       active
-                        ? "text-purple-500 bg-purple-500/10"
+                        ? "text-purple-700 bg-purple-500/10"
                         : "text-muted-foreground active:bg-accent"
                     )}
                   >

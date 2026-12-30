@@ -38,7 +38,7 @@ export function useShelfIntro(
 
   useGSAP(
     () => {
-      if (!enabled || reduce) return;
+      if (!enabled || reduce || window.matchMedia("(max-width: 1279px)").matches) return;
       if (playedRef.current) return;
       const root = rootRef.current;
       if (!root) return;
