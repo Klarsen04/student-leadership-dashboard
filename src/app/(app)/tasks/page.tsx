@@ -1,9 +1,13 @@
 "use client";
 import { allTasks as loadAllTasks } from "@/lib/year/allTasks";
 
+import Link from "next/link";
+import { dayKey, taskDay, taskTime, taskInstant, validDay, taskHref } from "@/lib/schedule";
+import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
+import { useSyncedSetting } from "@/lib/synced-setting";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { format, startOfWeek, addDays, addWeeks, isSameWeek } from "date-fns";
+import { differenceInCalendarWeeks, format, startOfWeek, addDays, addWeeks, isSameWeek } from "date-fns";
 import { Plus, Check, Trash2, Play, Pause, RotateCcw, ChevronLeft, ChevronRight, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
@@ -67,7 +71,8 @@ export default function TasksPage() {
   const [focusRunning, setFocusRunning] = useState(false);
   const [focusElapsed, setFocusElapsed] = useState(0);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
-  const [dailyNote, setDailyNote] = useState("");
+  const [query,setQuery]=useState("");
+  const reads=useRef(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const micro = useMicro();
@@ -83,10 +88,37 @@ export default function TasksPage() {
   const isCurrentWeek = isSameWeek(new Date(), weekStart, { weekStartsOn: 0 });
   const noteKey = `leadership-os-note-${format(selectedDate, "yyyy-MM-dd")}`;
   const tape = TAPES[activeDayIndex];
+  const {value:dailyNote,setValue:saveDailyNote}=useSyncedSetting({key:noteKey,fallback:""});
+  const dateParam=searchParams.get("date");
+  const editId=searchParams.get("edit");
+  const newTask=searchParams.has("new");
+  const showBoard=(d:Date)=>window.history.replaceState(null,"","/tasks?date="+dayKey(d));
+  useEffect(()=>{
+    if(validDay(dateParam) || editId || newTask) {
+      const d=validDay(dateParam)? new Date(dateParam+"T12:00"):new Date();
+      setWeekOffset(differenceInCalendarWeeks(d,new Date(),{weekStartsOn:0}));
+      setSelectedDay(d.getDay());
+      setView("board");
+    } else if(!searchParams.has("day")) {
+      setView("shelf");setWeekOffset(0);
+    }
+  },[dateParam,editId,newTask,searchParams]);
+
+  useEffect(()=>{
+    if(loading || (!editId && !newTask)) return;
+    const task=tasks.find(t=>t.id===editId);
+    if(newTask) setShowFullAdd(true);
+    else if(task) setEditTarget(task);
+    else toast.info("This task is no longer available.");
+    const d=task?.dueDate ? taskDay(task.dueDate) : validDay(dateParam)?dateParam:dayKey(new Date());
+    showBoard(new Date(d+"T12:00"));
+  },[loading,editId,newTask,tasks,dateParam]);
 
   const fetchTasks = useCallback(async () => {
+    const seq=++reads.current;
     try {
-      setTasks(await loadAllTasks());
+      const result=await loadAllTasks();
+      if(seq===reads.current) setTasks(result);
     } catch {
       toast.error("Failed to load tasks");
     } finally {
@@ -98,15 +130,8 @@ export default function TasksPage() {
     fetch("/api/tasks/generate", { method: "POST" }).then(() => fetchTasks()).catch(() => fetchTasks());
   }, [fetchTasks]);
 
-  useEffect(() => {
-    const saved = localStorage.getItem(noteKey);
-    setDailyNote(saved || "");
-  }, [noteKey]);
-
-  const saveDailyNote = (value: string) => {
-    setDailyNote(value);
-    localStorage.setItem(noteKey, value);
-  };
+  useScheduleRefresh(()=>{if(!editTarget && !showFullAdd && !deleteTarget) fetchTasks()});
+  const changed=()=>{reads.current++; scheduleChanged()};
 
   useEffect(() => {
     if (focusRunning) {
@@ -140,13 +165,13 @@ export default function TasksPage() {
     if (t.parentTaskId) return false;
     if (t.status === "done") return false;
     if (!t.dueDate) return false;
-    return t.dueDate.slice(0, 10) < today;
+    return taskDay(t.dueDate) < today;
   });
 
   const dayTasks = tasks.filter((t) => {
     if (t.parentTaskId) return false;
     if (!t.dueDate) return true;
-    const taskDate = t.dueDate.slice(0, 10);
+    const taskDate = taskDay(t.dueDate);
     if (taskDate < today && t.status !== "done") return false;
     return taskDate === selectedDateStr;
   });
@@ -161,6 +186,7 @@ export default function TasksPage() {
     try {
       const res = await fetch("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: task.id, status: newStatus }) });
       if (!res.ok) throw new Error();
+      changed();
       setTasks((prev) => prev.map((t) => t.id === task.id ? { ...t, status: newStatus } : t));
     } catch { toast.error("Failed to update task"); }
   };
@@ -169,6 +195,7 @@ export default function TasksPage() {
     try {
       const res = await fetch("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: task.id, priority }) });
       if (!res.ok) throw new Error();
+      changed();
       setTasks((prev) => prev.map((t) => t.id === task.id ? { ...t, priority } : t));
     } catch { toast.error("Failed to update priority"); }
   };
@@ -189,6 +216,7 @@ export default function TasksPage() {
         await fetch("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: task.id, status }) });
         task.status = status;
       }
+      changed();
       setTasks((prev) => [...prev, { ...task, dueDate: task.dueDate || dueDate + "T00:00:00.000Z", createdAt: task.createdAt || new Date().toISOString(), status: task.status || status }]);
       setNewTaskTitle("");
       setAddingTo(null);
@@ -198,11 +226,12 @@ export default function TasksPage() {
 
   const addSubtask = async (parent: Task, title: string) => {
     if (!title.trim()) return;
-    const dueDate = parent.dueDate ? parent.dueDate.slice(0, 10) : format(selectedDate, "yyyy-MM-dd");
+    const dueDate = parent.dueDate ? taskDay(parent.dueDate) : format(selectedDate, "yyyy-MM-dd");
     try {
       const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim(), parentTaskId: parent.id, dueDate, priority: "medium" }) });
       if (!res.ok) throw new Error();
       const st = await res.json();
+      changed();
       setTasks((prev) => [...prev, { ...st, createdAt: st.createdAt || new Date().toISOString() }]);
     } catch { toast.error("Failed to add subtask"); }
   };
@@ -212,7 +241,8 @@ export default function TasksPage() {
     try {
       const res = await fetch(`/api/tasks?id=${deleteTarget.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
-      setTasks((prev) => prev.filter((t) => t.id !== deleteTarget.id));
+      changed();
+      setTasks((prev) => prev.filter((t) => t.id !== deleteTarget.id && t.parentTaskId!==deleteTarget.id));
       toast.success("Task deleted");
     } catch { toast.error("Failed to delete task"); }
   };
@@ -230,17 +260,13 @@ export default function TasksPage() {
 
   const openBoard = () => {
     setView("board");
-    router.replace(`/tasks?day=${activeDayIndex}`, { scroll: false });
+    showBoard(selectedDate);
   };
 
   const backToShelf = () => {
     setView("shelf");
     setSelectedDay(null);
     router.replace("/tasks", { scroll: false });
-  };
-
-  const backToTapeOpen = () => {
-    setView("tape-open");
   };
 
   if (loading) {
@@ -269,13 +295,13 @@ export default function TasksPage() {
             </span>
           </div>
           <motion.button
-            onClick={() => { setSelectedDay(new Date().getDay()); setView("board"); router.replace(`/tasks?day=${new Date().getDay()}`, { scroll: false }); }}
+            onClick={() => { showBoard(new Date()); }}
             whileHover={micro.reduce ? undefined : { scale: 1.05 }}
             whileTap={micro.reduce ? undefined : { scale: 0.95 }}
             transition={SPRING}
             className="mt-3 py-2 px-5 rounded-full border border-black/20 text-black/60 text-sm font-medium hover:border-black hover:text-black transition-colors"
           >
-            Open Planner →
+            Today’s tasks →
           </motion.button>
         </header>
 
@@ -290,6 +316,19 @@ export default function TasksPage() {
           <p className="mt-4 text-black/40 text-sm">
             Your week, organized one tape at a time.
           </p>
+          <div className="mx-auto mt-5 max-w-xl px-4 flex flex-wrap gap-2 justify-center">
+            <input aria-label="Open tasks for date" type="date" value={today} onChange={e=>{if(validDay(e.target.value))showBoard(new Date(e.target.value+"T12:00"))}} className="bg-white px-3 py-2 rounded-full border text-sm"/>
+            <Link className="bg-black text-white rounded-full py-2 px-4 text-sm" href="/tasks?new=1">+ New task</Link>
+            <input className="w-full rounded-2xl px-4 py-2 mt-1 bg-white border text-sm" type="search" aria-label="Find a task" placeholder="Search all dates, assignments and subtasks…" value={query} onChange={e=>setQuery(e.target.value)} />
+            {query.trim() && <div className="bg-white rounded-2xl w-full text-left max-h-64 overflow-y-auto p-2">
+              {tasks.filter(t=>t.title.toLowerCase().includes(query.trim().toLowerCase())).map(t=>
+                <Link className="p-2 flex gap-3 justify-between hover:bg-violet-50 rounded-xl text-sm" href={taskHref(t.id,t.dueDate)} key={t.id}>
+                  <span className="truncate">{t.status==="done"?"✓ ":""}{t.title}</span>
+                  <span className="shrink-0 text-black/60">{t.dueDate?taskDay(t.dueDate):"Unscheduled"}</span>
+                </Link>)}
+              {!tasks.some(t=>t.title.toLowerCase().includes(query.trim().toLowerCase())) && <p className="p-2 text-sm">No matching tasks.</p>}
+            </div>}
+          </div>
         </div>
 
         {/* Tape Shelf */}
@@ -489,13 +528,13 @@ export default function TasksPage() {
       style={{ background: getGradientBg(tape.accentRgb), isolation: "isolate" }}
     >
       {/* Header */}
-      <header className="flex items-center justify-between shrink-0 mb-4 lg:mb-6">
+      <header className="flex flex-wrap gap-2 items-center justify-between shrink-0 mb-4">
         <button
-          onClick={backToTapeOpen}
+          onClick={backToShelf}
           className="flex items-center gap-2 text-black/50 text-sm font-medium hover:text-black transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back
+          All tasks
         </button>
         <div className="flex items-center gap-3">
           <Image src="/tasktape/logo.svg" alt="logo" width={54} height={32} className="h-8 w-[54px] object-contain" />
@@ -504,25 +543,30 @@ export default function TasksPage() {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setWeekOffset((w) => w - 1)} className="p-1.5 rounded-md hover:bg-black/5 text-black/50 hover:text-black transition-colors">
+          <button aria-label="Previous week" onClick={()=>showBoard(addWeeks(selectedDate,-1))} className="p-1.5 rounded-md hover:bg-black/5 text-black/50 hover:text-black transition-colors">
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span className="text-xs text-black/50 font-medium min-w-[100px] text-center">
             {format(weekStart, "MMM d")} – {format(addDays(weekStart, 6), "MMM d")}
           </span>
-          <button onClick={() => setWeekOffset((w) => w + 1)} className="p-1.5 rounded-md hover:bg-black/5 text-black/50 hover:text-black transition-colors">
+          <button aria-label="Next week" onClick={()=>showBoard(addWeeks(selectedDate,1))} className="p-1.5 rounded-md hover:bg-black/5 text-black/50 hover:text-black transition-colors">
             <ChevronRight className="w-4 h-4" />
           </button>
           {!isCurrentWeek && (
-            <button onClick={() => { setWeekOffset(0); setSelectedDay(new Date().getDay()); }} className="text-xs px-2 py-0.5 rounded-full bg-black text-white hover:opacity-90 ml-1">Today</button>
+            <button onClick={()=>showBoard(new Date())} className="text-xs px-2 py-0.5 rounded-full bg-black text-white hover:opacity-90 ml-1">Today</button>
           )}
         </div>
       </header>
 
+      <div className="flex flex-wrap gap-4 items-center mb-5 text-sm font-medium">
+        <input aria-label="Board date" type="date" className="rounded-full bg-white/80 py-2 px-3" value={selectedDateStr} onChange={e=>{if(validDay(e.target.value))showBoard(new Date(e.target.value+"T12:00"))}}/>
+        <Link className="hover:underline" href={"/calendar?view=day&date="+selectedDateStr}>Calendar</Link>
+        <Link className="hover:underline" href={"/year?section=Calendar&mode=Week&date="+selectedDateStr}>Planner</Link>
+      </div>
       {/* Main two-panel layout */}
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(300px,0.85fr)_minmax(400px,1.1fr)] gap-6 lg:gap-10">
         {/* Left: Cassette + Focus */}
-        <section className="flex flex-col gap-4 order-1 lg:order-none">
+        <section className="flex flex-col gap-4 order-2 lg:order-none">
           <div className="flex-1 min-h-[250px] lg:min-h-[350px] relative">
             <CassetteDisplay selectedDay={activeDayIndex} />
           </div>
@@ -561,8 +605,8 @@ export default function TasksPage() {
         </section>
 
         {/* Right: Tabs + Kanban + Notes */}
-        <section className="flex flex-col order-2 lg:order-none min-w-0">
-          <DayTabs selectedDay={activeDayIndex} onSelectDay={(d) => { setSelectedDay(d); router.replace(`/tasks?day=${d}`, { scroll: false }); }} />
+        <section className="flex flex-col order-1 lg:order-none min-w-0">
+          <DayTabs selectedDay={activeDayIndex} onSelectDay={d=>showBoard(addDays(weekStart,d))} />
           <div className="flex items-end justify-between mb-4">
             <div>
               <motion.h2 key={activeDayIndex} initial={micro.reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SOFT_SPRING} className="text-4xl lg:text-5xl font-bold tracking-tight text-black" style={{ fontFamily: "var(--font-instrument-serif), Georgia, serif" }}>{tape.day}</motion.h2>
@@ -584,11 +628,11 @@ export default function TasksPage() {
                 <span className="text-xs font-bold uppercase tracking-wider text-red-600">Overdue</span>
                 <span className="text-xs text-red-400">· {overdueTasks.length}</span>
               </div>
-              <div className="space-y-1">
-                {overdueTasks.slice(0, 3).map((task) => (
+              <div className="space-y-1 max-h-52 overflow-auto">
+                {overdueTasks.map((task) => (
                   <div key={task.id} className="flex items-center gap-2 rounded-lg bg-white p-2">
                     <button onClick={() => updateTaskStatus(task, "done")} className="w-5 h-5 rounded-full border-2 border-red-300 hover:border-red-500 shrink-0 transition-colors" />
-                    <span className="text-sm text-black/80 truncate flex-1">{task.title}</span>
+                    <button className="text-left text-sm text-black/80 truncate flex-1" onClick={()=>setEditTarget(task)}>{task.title} · {taskDay(task.dueDate!)}</button>
                   </div>
                 ))}
               </div>
@@ -611,18 +655,18 @@ export default function TasksPage() {
       <Dialog open={showFullAdd} onOpenChange={setShowFullAdd}>
         <DialogContent>
           <DialogHeader><DialogTitle>New Task</DialogTitle><DialogDescription>Add a detailed task for {tape.day}</DialogDescription></DialogHeader>
-          <AddTaskForm defaultTitle={fullAddTitle} defaultDate={format(selectedDate, "yyyy-MM-dd")} onSaved={() => { setShowFullAdd(false); setFullAddTitle(""); fetchTasks(); }} />
+          <AddTaskForm defaultTitle={fullAddTitle} defaultDate={format(selectedDate, "yyyy-MM-dd")} onSaved={(day) => { setShowFullAdd(false); setFullAddTitle(""); if(day) showBoard(new Date(day+"T12:00")); changed(); }} />
         </DialogContent>
       </Dialog>
 
-      <motion.button onClick={() => { setFullAddTitle(""); setShowFullAdd(true); }} whileHover={micro.reduce ? undefined : { scale: 1.06, y: -2 }} whileTap={micro.reduce ? undefined : { scale: 0.95 }} transition={SPRING} className="fixed bottom-6 right-6 h-12 px-5 rounded-full bg-black text-white shadow-lg hover:shadow-xl flex items-center justify-center gap-2 font-medium text-sm z-50">
+      <motion.button onClick={() => { setFullAddTitle(""); setShowFullAdd(true); }} whileHover={micro.reduce ? undefined : { scale: 1.06, y: -2 }} whileTap={micro.reduce ? undefined : { scale: 0.95 }} transition={SPRING} className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 right-6 h-12 px-5 rounded-full bg-black text-white shadow-lg hover:shadow-xl flex items-center justify-center gap-2 font-medium text-sm z-50">
         <Plus className="w-5 h-5" /> Add Task
       </motion.button>
 
       <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>Edit Task</DialogTitle><DialogDescription>Update task details</DialogDescription></DialogHeader>
-          {editTarget && <EditTaskForm task={editTarget} onSaved={(u) => { setTasks((p) => p.map((t) => t.id === u.id ? { ...t, ...u } : t)); setEditTarget(null); }} onCancel={() => setEditTarget(null)} />}
+          {editTarget && <EditTaskForm task={editTarget} onSaved={(u) => { changed(); if(u.dueDate)showBoard(new Date(taskDay(u.dueDate)+"T12:00")); setTasks((p) => p.map((t) => t.id === u.id ? { ...t, ...u } : t)); setEditTarget(null); }} onCancel={() => setEditTarget(null)} />}
         </DialogContent>
       </Dialog>
 
@@ -760,22 +804,23 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
   );
 }
 
-function AddTaskForm({ onSaved, defaultDate, defaultTitle = "" }: { onSaved: () => void; defaultDate: string; defaultTitle?: string }) {
-  const [form, setForm] = useState({ title: defaultTitle, description: "", dueDate: defaultDate, priority: "medium", hours: "", recurrence: "" });
+function AddTaskForm({ onSaved, defaultDate, defaultTitle = "" }: { onSaved: (day:string) => void; defaultDate: string; defaultTitle?: string }) {
+  const [form, setForm] = useState({ title: defaultTitle, description: "", dueDate: defaultDate, time:"", priority: "medium", hours: "", recurrence: "" });
   const [saving, setSaving] = useState(false);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true);
     try {
-      const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, hours: form.hours ? parseFloat(form.hours) : null, recurrence: form.recurrence || null }) });
+      const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, dueDate:taskInstant(form.dueDate,form.time), hours: form.hours ? parseFloat(form.hours) : null, recurrence: form.recurrence || null }) });
       if (!res.ok) throw new Error();
-      toast.success("Task created"); onSaved();
+      toast.success("Task created"); onSaved(form.dueDate);
     } catch { toast.error("Failed to create task"); } finally { setSaving(false); }
   };
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div><label className="text-sm font-medium">Title *</label><Input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="What needs to be done?" /></div>
       <div><label className="text-sm font-medium">Description</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional details..." className="w-full h-20 border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
-      <div><div className="flex items-center justify-between"><label className="text-sm font-medium">Due date</label>{form.dueDate && <button type="button" onClick={() => setForm({ ...form, dueDate: "" })} className="text-xs text-muted-foreground hover:text-foreground">Clear</button>}</div><Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
+      <div><div className="flex items-center justify-between"><label className="text-sm font-medium">Due date</label>{form.dueDate && <button type="button" onClick={() => setForm({ ...form, dueDate: "" })} className="text-xs text-muted-foreground hover:text-foreground">Clear</button>}</div><Input type="date" aria-label="Due date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
+      {form.dueDate && <label className="text-sm font-medium">Due time (optional)<Input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label>}
       <div className="grid grid-cols-2 gap-3"><div><label className="text-sm font-medium">Priority</label><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label className="text-sm font-medium">Hours</label><Input type="number" step="0.5" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
       <div><label className="text-sm font-medium">Repeat</label><select value={form.recurrence} onChange={(e) => setForm({ ...form, recurrence: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background"><option value="">None</option><option value="daily">Daily</option><option value="weekdays">Weekdays</option><option value="weekly">Weekly</option><option value="biweekly">Biweekly</option><option value="monthly">Monthly</option></select></div>
       <Button type="submit" className="w-full" disabled={saving || !form.title}>{saving ? "Saving..." : "Create Task"}</Button>
@@ -784,21 +829,22 @@ function AddTaskForm({ onSaved, defaultDate, defaultTitle = "" }: { onSaved: () 
 }
 
 function EditTaskForm({ task, onSaved, onCancel }: { task: Task; onSaved: (u: Partial<Task> & { id: string }) => void; onCancel: () => void }) {
-  const [form, setForm] = useState({ title: task.title, description: task.description || "", dueDate: task.dueDate ? task.dueDate.slice(0, 10) : "", priority: task.priority, hours: task.hours ? String(task.hours) : "" });
+  const [form, setForm] = useState({ title: task.title, description: task.description || "", dueDate: task.dueDate ? taskDay(task.dueDate) : "", time:task.dueDate ? taskTime(task.dueDate) : "", priority: task.priority, hours: task.hours ? String(task.hours) : "" });
   const [saving, setSaving] = useState(false);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true);
     try {
-      const res = await fetch("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: task.id, title: form.title, description: form.description || null, dueDate: form.dueDate || null, priority: form.priority, hours: form.hours ? parseFloat(form.hours) : null }) });
+      const res = await fetch("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: task.id, title: form.title, description: form.description || null, dueDate: taskInstant(form.dueDate,form.time) || null, priority: form.priority, hours: form.hours ? parseFloat(form.hours) : null }) });
       if (!res.ok) throw new Error();
-      toast.success("Task updated"); onSaved({ id: task.id, title: form.title, description: form.description || null, dueDate: form.dueDate ? form.dueDate + "T00:00:00.000Z" : null, hours: form.hours ? parseFloat(form.hours) : null, priority: form.priority });
+      toast.success("Task updated"); onSaved(await res.json());
     } catch { toast.error("Failed to update task"); } finally { setSaving(false); }
   };
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div><label className="text-sm font-medium">Title *</label><Input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
       <div><label className="text-sm font-medium">Description</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional details..." className="w-full h-20 border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
-      <div><label className="text-sm font-medium">Due date</label><Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
+      <div><label className="text-sm font-medium">Due date</label><Input type="date" aria-label="Due date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
+      {form.dueDate && <label className="text-sm font-medium">Due time (optional)<Input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label>}
       <div className="grid grid-cols-2 gap-3"><div><label className="text-sm font-medium">Priority</label><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label className="text-sm font-medium">Hours</label><Input type="number" step="0.5" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
       <div className="flex gap-2"><Button type="submit" className="flex-1" disabled={saving || !form.title}>{saving ? "Saving..." : "Save Changes"}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
     </form>

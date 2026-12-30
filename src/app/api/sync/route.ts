@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { reconcileCalendars } from "@/lib/calendarSettings";
 
 /**
  * Scopes are an allowlist rather than free text: the table is shared by every
@@ -105,6 +106,8 @@ export async function GET(req: NextRequest) {
   const userId = await requireUser();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const account=req.headers.get("X-Leadora-Account");
+  if(account && account!==userId) return NextResponse.json({error:"Account changed"},{status:403});
   const { searchParams } = new URL(req.url);
   const scope = searchParams.get("scope");
   if (!isScope(scope)) return NextResponse.json({ error: "Unknown scope" }, { status: 400 });
@@ -173,6 +176,8 @@ export async function PUT(req: NextRequest) {
   const userId = await requireUser();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const account=req.headers.get("X-Leadora-Account");
+  if(account && account!==userId) return NextResponse.json({error:"Account changed"},{status:403});
   const body = await req.json().catch(() => null);
   if (!isScope(body?.scope)) return NextResponse.json({ error: "Unknown scope" }, { status: 400 });
   const scope: Scope = body.scope;
@@ -181,6 +186,31 @@ export async function PUT(req: NextRequest) {
   if (typeof items === "string") return NextResponse.json({ error: items }, { status: 400 });
 
   try {
+    // Conditional writes for the small account settings. Keep batch notebook
+    // writes on their existing endpoint contract.
+    if(scope==="setting" && items.length===1 && Number.isSafeInteger(body.baseUpdatedAt)) {
+      const [{key,value}]=items;
+      const identity={userId,scope,key};
+      const where={userId_scope_key:identity};
+      const saved=await withRepair(()=>prisma.$transaction(async tx=>{
+        const before=await tx.userData.findUnique({where});
+        if((before?.updatedAt.getTime() ?? 0)!==body.baseUpdatedAt) return null;
+        const updatedAt=new Date(Math.max(Date.now(),body.baseUpdatedAt+1));
+        if(before){
+          const update=await tx.userData.updateMany({
+            where:{...identity,updatedAt:before.updatedAt},data:{value,deletedAt:null,updatedAt}
+          });
+          if(!update.count) return null;
+        } else await tx.userData.create({data:{...identity,value,updatedAt}});
+        if(key==="leadership-os-calendars") await reconcileCalendars(tx,userId,before?.value,value);
+        return {key,updatedAt:updatedAt.getTime()};
+      })).catch(e=>{ if(e?.code==="P2002") return null; throw e });
+      if(!saved) {
+        const latest=await prisma.userData.findUnique({where});
+        return NextResponse.json({latest:latest && {key,deleted:!!latest.deletedAt,value:latest.value,updatedAt:latest.updatedAt.getTime()}},{status:409});
+      }
+      return NextResponse.json({scope,saved:[saved]});
+    }
     const saved = await withRepair(async () => {
       const out: { key: string; updatedAt: number }[] = [];
       for (const { key, value } of items) {

@@ -6,7 +6,7 @@ import { Download, FileText, Image, Share2, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ExportButtonProps {
-  onExport: (format: "pdf" | "ical" | "image" | "share") => void;
+  onExport: (format: "pdf" | "ical" | "image" | "share") => Promise<boolean>;
   className?: string;
 }
 
@@ -18,11 +18,11 @@ export function ExportButton({ onExport, className }: ExportButtonProps) {
     { id: "pdf" as const, label: "Export PDF", icon: FileText, color: "#ef4444" },
     { id: "ical" as const, label: "Export iCal", icon: Download, color: "#3b82f6" },
     { id: "image" as const, label: "Save Image", icon: Image, color: "#10b981" },
-    { id: "share" as const, label: "Share Link", icon: Share2, color: "#a855f7" },
+    { id: "share" as const, label: "Copy date link", icon: Share2, color: "#a855f7" },
   ];
 
-  const handleExport = (format: "pdf" | "ical" | "image" | "share") => {
-    onExport(format);
+  const handleExport = async (format: "pdf" | "ical" | "image" | "share") => {
+    if (!await onExport(format)) return;
     setExported(format);
     setTimeout(() => { setExported(null); setIsOpen(false); }, 1500);
   };

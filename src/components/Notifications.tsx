@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Bell, Check, Trash2 } from "lucide-react";
+import { dayKey, deadline, taskHref } from "@/lib/schedule";
+import { scheduleChanged } from "@/lib/useScheduleRefresh";
+import Link from "next/link";
+import { Bell, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -58,23 +61,12 @@ export function NotificationBell() {
         body: JSON.stringify({ id: notification.taskId, status: "done" }),
       });
       if (!res.ok) throw new Error();
+      scheduleChanged();
       toast.success("Task completed!");
       setNotifications((prev) => prev.filter((n) => n.id !== notification.id));
     } catch {
       toast.error("Failed to update task");
     }
-  };
-
-  const dismissNotification = async (notification: Notification) => {
-    if (notification.taskId) {
-      try {
-        await fetch(`/api/tasks?id=${notification.taskId}`, { method: "DELETE" });
-        toast.success("Task deleted");
-      } catch {
-        toast.error("Failed to delete task");
-      }
-    }
-    setNotifications((prev) => prev.filter((n) => n.id !== notification.id));
   };
 
   const enablePush = async () => {
@@ -86,7 +78,7 @@ export function NotificationBell() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative">
+        <Button variant="ghost" size="icon" aria-label="Notifications" className="relative">
           <Bell className="w-5 h-5" />
           {notifications.length > 0 && (
             <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[10px] rounded-full flex items-center justify-center">
@@ -125,10 +117,11 @@ export function NotificationBell() {
                 <Badge variant={n.type === "event" ? "default" : "secondary"}>
                   {n.type === "event" ? "Event" : "Task"}
                 </Badge>
-                <div className="flex-1 min-w-0">
+                <Link onClick={()=>setOpen(false)} className="flex-1 min-w-0 hover:underline"
+                  href={n.taskId ? taskHref(n.taskId,n.time) : "/calendar?view=day&date="+dayKey(new Date(n.time))+"&event="+encodeURIComponent(n.id.slice(6))}>
                   <p className="text-sm font-medium truncate">{n.title}</p>
-                  <p className="text-xs text-muted-foreground">{n.message}</p>
-                </div>
+                  <p className="text-xs text-muted-foreground">{n.taskId ? "Due "+deadline(n.time).toLocaleDateString() : new Date(n.time).toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"})}</p>
+                </Link>
                 {n.type === "task" && n.taskId && (
                   <div className="flex items-center gap-1">
                     <button
@@ -138,13 +131,7 @@ export function NotificationBell() {
                     >
                       <Check className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      onClick={() => dismissNotification(n)}
-                      className="p-1.5 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                      title="Delete task"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+
                   </div>
                 )}
               </div>

@@ -14,7 +14,6 @@ const SHORTCUTS: Shortcut[] = [
   { keys: ["C"], description: "New class" },
   { keys: ["T"], description: "Today" },
   { keys: ["1"], description: "Day view" },
-  { keys: ["3"], description: "3-Day view" },
   { keys: ["5"], description: "5-Day view" },
   { keys: ["W"], description: "Week view" },
   { keys: ["M"], description: "Month view" },
@@ -33,6 +32,7 @@ export function KeyboardShortcuts({ onAction }: KeyboardShortcutsProps) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if (document.querySelector('[role="dialog"]')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       switch (e.key.toLowerCase()) {
@@ -40,7 +40,6 @@ export function KeyboardShortcuts({ onAction }: KeyboardShortcutsProps) {
         case "c": onAction("new-class"); break;
         case "t": onAction("today"); break;
         case "1": onAction("day"); break;
-        case "3": onAction("3day"); break;
         case "5": onAction("5day"); break;
         case "w": onAction("week"); break;
         case "m": onAction("month"); break;
@@ -60,7 +59,7 @@ export function KeyboardShortcuts({ onAction }: KeyboardShortcutsProps) {
       {/* Floating shortcut hint button */}
       <motion.button
         onClick={() => setShowPanel(true)}
-        className="fixed bottom-4 left-4 z-40 flex items-center gap-1.5 px-3 py-2 rounded-full bg-black/80 text-white text-xs font-medium shadow-lg backdrop-blur-sm border border-white/10 hover:bg-black/90 transition-colors"
+        className="fixed bottom-4 left-[272px] z-40 hidden md:flex items-center gap-1.5 px-3 py-2 rounded-full bg-black/80 text-white text-xs font-medium shadow-lg backdrop-blur-sm border border-white/10 hover:bg-black/90 transition-colors"
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         initial={{ opacity: 0, y: 20 }}

@@ -1128,3 +1128,13 @@ main:has(.yr) {
     font-size: 1.18rem;
   }
 }
+
+.yr .scheduleLinks {
+  gap: 1rem;
+  margin: .75rem 0;
+  flex-wrap: wrap;
+  font-size: .85rem;
+  color: #695779;
+}
+.yr a.textBtn { text-decoration: none; }
+.yr a.textBtn:hover { text-decoration: underline; }

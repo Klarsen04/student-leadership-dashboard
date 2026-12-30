@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameDay, isToday, addMonths } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -15,6 +15,7 @@ interface MiniCalendarProps {
 
 export function MiniCalendar({ currentDate, onDateSelect, events = [], className }: MiniCalendarProps) {
   const [displayMonth, setDisplayMonth] = useState(new Date(currentDate));
+  useEffect(() => {setDisplayMonth(currentDate)},[currentDate]);
   const [direction, setDirection] = useState(0);
 
   const monthStart = startOfMonth(displayMonth);

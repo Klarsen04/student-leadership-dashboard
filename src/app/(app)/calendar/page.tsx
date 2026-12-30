@@ -1,11 +1,17 @@
 "use client";
 import { allTasks as loadAllTasks } from "@/lib/year/allTasks";
 
-import { useEffect, useState, useMemo, useRef } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { CLASSES, type ClassBlock, dayKey, validDay, taskBlock, taskDay, taskHref, deadline } from "@/lib/schedule";
+import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
+import { exportSchedule } from "@/lib/calendarExport";
+import { classesToEvents, findClassForEventId } from "@/components/calendar/engines/classEvents";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import {
   format,
   startOfWeek,
-  addDays,
+  addDays, addMonths, startOfDay,
   isSameDay,
   startOfMonth,
   endOfMonth,
@@ -26,7 +32,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useCalendars, SubCalendar, CalendarTag, calHex } from "@/lib/useCalendars";
-import { useSyncedSetting, type SettingSpec } from "@/lib/synced-setting";
+import { useSyncedSetting } from "@/lib/synced-setting";
 import { CalendarEngineHost } from "@/components/calendar/engines";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { BlurFade } from "@/components/ui/blur-fade";
@@ -61,25 +67,6 @@ interface CalendarEvent {
   location: string | null;
   isLed: boolean;
   description?: string;
-}
-
-interface ClassBlock {
-  id: string;
-  title: string;
-  professor: string;
-  location: string;
-  creditHours: number;
-  days: string[];
-  startTime: string;
-  endTime: string;
-  color: string;
-  /** Sub-calendar this class belongs to (matches SubCalendar.name). Optional for
-   *  legacy stored classes; backfilled to "Personal" on load. */
-  calendar?: string;
-  /** Optional term window: the class only repeats on/after startDate and on/before
-   *  endDate (yyyy-MM-dd). Empty = repeats indefinitely (legacy behaviour). */
-  startDate?: string;
-  endDate?: string;
 }
 
 interface Task {
@@ -125,20 +112,6 @@ function findGaps(classes: ClassBlock[], day: Date): { start: number; end: numbe
   }
   return gaps;
 }
-
-// The class schedule follows the account, so a timetable entered on a laptop
-// shows up on a tablet too (src/lib/synced-setting.ts).
-const CLASSES: SettingSpec<ClassBlock[]> = {
-  key: "leadership-os-classes",
-  fallback: [],
-  revive: (raw) =>
-    Array.isArray(raw)
-      // Backfill `calendar` for classes saved before classes could be assigned to
-      // a sub-calendar; default them to the built-in "Personal" calendar.
-      ? raw.map((c: any) => ({ ...c, calendar: c.calendar || "Personal" }))
-      : null,
-};
-
 
 /* ---------- Seasonal SVG Illustrations ---------- */
 function SeasonalIcon({ month, size = 32 }: { month: number; size?: number }) {
@@ -243,13 +216,25 @@ export default function CalendarPage() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [view, setView] = useState<View>("week");
+  const params = useSearchParams();
+  const date = params.get("date");
+  const requestedView = params.get("view");
+  const target = params.get("event");
+  const currentDate = useMemo(() => validDay(date) ? new Date(date+"T12:00") : new Date(), [date]);
+  const view: View = requestedView && ["day","5day","week","month"].includes(requestedView)
+    ? requestedView as View : "week";
+  const showDate = (next:Date, mode=view) => {
+    window.history.replaceState(null, "", "/calendar?date="+dayKey(next)+"&view="+mode);
+  };
+  const setCurrentDate = (d: Date) => showDate(d);
+  const setView = (mode: View) => showDate(currentDate,mode);
+  const stamp = useRef(0);
+  const [loadError,setLoadError] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [defaultEventTime, setDefaultEventTime] = useState<{ start: string; end: string } | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [editingEvent, setEditingEvent] = useState(false);
-  const { value: classes, setValue: saveClasses } = useSyncedSetting(CLASSES);
+  const { value: classes, setValue: saveClasses, hydrated: classesReady } = useSyncedSetting(CLASSES);
   const [showAddClass, setShowAddClass] = useState(false);
   const [selectedCalendar, setSelectedCalendar] = useState<string | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
@@ -331,65 +316,75 @@ export default function CalendarPage() {
     return allGaps;
   }, [classes, currentDate]);
 
-  const fetchEvents = async () => {
-    let start: Date, end: Date;
-    if (view === "day") {
-      start = new Date(currentDate); start.setHours(0, 0, 0, 0);
-      end = new Date(currentDate); end.setHours(23, 59, 59, 999);
-    } else if (view === "5day") {
-      start = startOfWeek(currentDate, { weekStartsOn: 1 });
-      end = addDays(start, 5);
-    } else if (view === "week") {
-      start = startOfWeek(currentDate, { weekStartsOn: 1 });
-      end = addDays(start, 7);
-    } else {
-      start = startOfMonth(currentDate);
-      end = endOfMonth(currentDate);
-    }
-    try {
-      const [evRes, taskRes] = await Promise.all([
-        fetch(`/api/calendar?start=${start.toISOString()}&end=${end.toISOString()}`),
-        loadAllTasks(),
-      ]);
-      const calEvents = evRes.ok ? await evRes.json() : [];
-      let taskEvents: CalendarEvent[] = [];
-      let allTasks: Task[] = [];
-      if (taskRes) {
-        const rawTasks = taskRes;
-        allTasks = rawTasks;
-        taskEvents = rawTasks
-          .filter((t: any) => t.dueDate && t.status !== "done")
-          .map((t: any) => ({
-            id: `task_${t.id}`,
-            title: `${t.title}`,
-            startTime: t.dueDate,
-            endTime: t.dueDate,
-            category: "Personal",
-            role: "",
-            location: null,
-            isLed: false,
-          }));
-      }
-      setTasks(allTasks);
-      setEvents([...calEvents, ...taskEvents]);
-    } catch {
-      toast.error("Failed to load events");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [start,end] = useMemo(() => {
+    const first = view==="month" ? startOfMonth(currentDate) : view==="day" ? startOfDay(currentDate) : startOfWeek(currentDate,{weekStartsOn:1});
+    const after = view==="month" ? addMonths(first,1) : addDays(first, view==="day" ? 1 : view==="5day" ? 5 : 7);
+    return [first,after];
+  }, [currentDate,view]);
 
-  useEffect(() => { fetchEvents(); }, [currentDate, view]);
+  const fetchEvents = useCallback(async () => {
+    const seq=++stamp.current;
+    try {
+      const [evRes,allTasks] = await Promise.all([
+        fetch("/api/calendar?start="+start.toISOString()+"&end="+end.toISOString(),{cache:"no-store"}),
+        loadAllTasks()
+      ]);
+      if(!evRes.ok) throw Error();
+      const calEvents:CalendarEvent[]=await evRes.json();
+      if(seq!==stamp.current) return;
+      const due = allTasks.filter((t:Task)=>t.dueDate && t.status!=="done" &&
+        taskDay(t.dueDate)>=dayKey(start) && taskDay(t.dueDate)<dayKey(end));
+      setTasks(allTasks);
+      setEvents([...calEvents.filter(e=>new Date(e.startTime)<end && new Date(e.endTime)>start),...due.map(taskBlock)]);
+      setLoadError(false);
+    } catch {
+      if(seq===stamp.current) setLoadError(true);
+    } finally {
+      if(seq===stamp.current) setLoading(false);
+    }
+  },[start,end]);
+
+  useEffect(()=>{setLoading(true); fetchEvents()},[fetchEvents]);
+  useScheduleRefresh(()=>{
+    if (!document.querySelector('[role="dialog"]')) fetchEvents();
+  });
+  useEffect(()=>{
+    if(!target || loading || loadError || (target.startsWith("class:") && !classesReady)) return;
+    const cls=findClassForEventId(target,classes);
+    const event=events.find(e=>e.id===target);
+    if(cls) setSelectedClass(cls);
+    else if(event) setSelectedEvent(event);
+    else toast.info("This item was moved or removed.");
+    window.history.replaceState(null,"","/calendar?date="+dayKey(currentDate)+"&view="+view);
+  },[target,loading,loadError,classesReady,classes,events,currentDate,view]);
 
   const navigate = (dir: number) => {
-    if (view === "day") setCurrentDate(addDays(currentDate, dir));
-    else if (view === "5day") setCurrentDate(addDays(currentDate, dir * 5));
-    else if (view === "week") setCurrentDate(addDays(currentDate, dir * 7));
-    else setCurrentDate(addDays(currentDate, dir * 30));
+    setCurrentDate(view==="month" ? addMonths(currentDate,dir) : addDays(currentDate,dir*(view==="day"?1:7)));
+  };
+
+  async function changeTask(id:string, fields:Record<string,string>) {
+    const res=await fetch("/api/tasks",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,...fields})});
+    if (!res.ok) throw Error();
+    setSelectedEvent(null);
+    scheduleChanged();
+  }
+  const taskAction = async (id:string, complete=false) => {
+    try {
+      await changeTask(id, complete?{status:"done"}:{dueDate:dayKey(currentDate)});
+      toast.success(complete?"Task completed":"Scheduled for "+format(currentDate,"MMM d"));
+    } catch {toast.error("Could not update the task")}
   };
 
   const currentTags = getTagsForCalendar(selectedCalendar);
 
+  const createCalendar = ()=>{
+    const name=newCalName.trim();
+    if(!name || calendars.some(c=>c.name.toLowerCase()===name.toLowerCase())){
+      toast.error("Choose a unique calendar name."); return;
+    }
+    addCalendar(name,newCalColor);
+    setNewCalName(""); setShowAddCalendar(false);
+  };
   const handleAddTag = () => {
     if (!newTagName.trim()) return;
     const cal = selectedCalendar ? calendars.find((c) => c.name === selectedCalendar) : calendars[0];
@@ -403,31 +398,25 @@ export default function CalendarPage() {
 
   const confirmDeleteTag = async () => {
     if (tagToDelete) {
-      const matchingEvents = events.filter((e) => e.role === tagToDelete);
-      for (const ev of matchingEvents) {
-        try { await fetch("/api/calendar", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: ev.id, role: "" }) }); } catch {}
-      }
       const cal = selectedCalendar ? calendars.find((c) => c.name === selectedCalendar) : calendars.find((c) => c.tags.some((t) => t.name === tagToDelete));
       if (cal) deleteTag(cal.id, tagToDelete);
       if (activeTag === tagToDelete) setActiveTag(null);
-      setEvents((prev) => prev.map((e) => e.role === tagToDelete ? { ...e, role: "" } : e));
+
       toast.success(`Removed "${tagToDelete}" tag`);
       setTagToDelete(null);
     }
   };
 
   const filteredEvents = events.filter((e) => {
-    const isTask = e.id.startsWith("task_");
-    if (selectedCalendar) {
-      if (isTask) return false;
-      if (e.category !== selectedCalendar) return false;
-    }
+    const home=calendars.find(c=>c.id==="default")?.name || "Personal";
+    const category=e.id.startsWith("task_") || (e.category==="Personal" && !calendars.some(c=>c.name==="Personal")) ? home : e.category;
+    if (selectedCalendar && selectedCalendar!==category) return false;
     if (activeTag && e.role !== activeTag) return false;
     return true;
   });
 
   // Classes render on the grid for the selected calendar (all of them under "All").
-  const filteredClasses = selectedCalendar
+  const filteredClasses = activeTag ? [] : selectedCalendar
     ? classes.filter((c) => (c.calendar || "Personal") === selectedCalendar)
     : classes;
 
@@ -435,6 +424,7 @@ export default function CalendarPage() {
     try {
       const res = await fetch(`/api/calendar?id=${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
+      scheduleChanged();
       toast.success("Event deleted");
       setSelectedEvent(null);
       fetchEvents();
@@ -446,7 +436,7 @@ export default function CalendarPage() {
     const now = new Date();
     const today: Task[] = [], tomorrow: Task[] = [], thisWeek: Task[] = [], later: Task[] = [];
     tasks.filter((t) => t.status !== "done" && t.dueDate).forEach((t) => {
-      const d = new Date(t.dueDate);
+      const d = deadline(t.dueDate);
       if (isDateToday(d)) today.push(t);
       else if (isTomorrow(d)) tomorrow.push(t);
       else if (isThisWeek(d, { weekStartsOn: 1 }) && d > now) thisWeek.push(t);
@@ -464,7 +454,7 @@ export default function CalendarPage() {
     const now = new Date();
     for (let i = 1; i <= 30; i++) {
       const day = addDays(now, -i);
-      const dayTasks = tasks.filter((t) => t.dueDate && isSameDay(new Date(t.dueDate), day));
+      const dayTasks = tasks.filter((t) => t.dueDate && isSameDay(deadline(t.dueDate), day));
       if (dayTasks.length > 0 && dayTasks.every((t) => t.status === "done")) count++;
       else break;
     }
@@ -490,6 +480,15 @@ export default function CalendarPage() {
   };
 
   const monthIdx = currentDate.getMonth();
+  const meetings = classesToEvents(filteredClasses,currentDate,view).filter(e=>new Date(e.startTime)>=start && new Date(e.startTime)<end);
+  const visibleRows = [...filteredEvents,...meetings];
+  const saveExport = async (kind:"image"|"pdf"|"ical"|"share") => {
+    try {
+      if(loading || loadError) throw Error("Wait for the schedule to load.");
+      toast.success(await exportSchedule(kind,visibleRows,currentDate,view,"Leadora   ·   "+format(start,"MMM d, yyyy")+" – "+format(addDays(end,-1),"MMM d, yyyy")));
+      return true;
+    } catch (error){ toast.error(error instanceof Error ? error.message : "Export failed");return false }
+  };
 
   return (
     <ClickSpark sparkColor="#FFB400" sparkCount={10} sparkSize={6}>
@@ -503,7 +502,7 @@ export default function CalendarPage() {
 
       {/* Header */}
       <motion.header
-        className="max-w-7xl mx-auto mb-6 relative"
+        className="max-w-7xl mx-auto mb-4 relative z-30"
         initial={reduceMotion ? false : { opacity: 0, y: -12 }}
         animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 120, damping: 18 }}
@@ -532,16 +531,22 @@ export default function CalendarPage() {
               </Button>
             </motion.div>
             <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-              <Button size="sm" onClick={() => setShowAdd(true)} className="rounded-full bg-[#FFB400] hover:brightness-105 text-black font-semibold shadow-md" style={{ fontFamily: "var(--font-fredoka), ui-rounded, system-ui, sans-serif" }}>
+              <Button size="sm" onClick={() => handleTimeSlotClick(currentDate,9)} className="rounded-full bg-[#FFB400] hover:brightness-105 text-black font-semibold shadow-md" style={{ fontFamily: "var(--font-fredoka), ui-rounded, system-ui, sans-serif" }}>
                 <Plus className="w-4 h-4 mr-1" /> Event
               </Button>
             </motion.div>
-            <ExportButton onExport={(format) => toast.success(`Exporting as ${format}...`)} />
+            <ExportButton onExport={saveExport} />
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-3 mt-3 text-sm">
+          <input aria-label="Jump to date" type="date" className="rounded-xl border border-violet-100 bg-white px-3 py-2 text-black" value={dayKey(currentDate)} onChange={e=>{if(validDay(e.target.value)) setCurrentDate(new Date(e.target.value+"T12:00"))}} />
+          <Link className="font-semibold text-violet-800 hover:underline" href={"/tasks?date="+dayKey(currentDate)}>Tasks for {format(currentDate,"MMM d")}</Link>
+          <Link className="font-semibold text-violet-800 hover:underline" href={"/year?section=Calendar&date="+dayKey(currentDate)+"&mode="+(view==="month"?"Month":"Week")}>Open in planner →</Link>
+        </div>
+        {loadError && <div className="mt-3 text-red-800" role="alert">Schedule could not refresh. <button onClick={fetchEvents} className="underline">Try again</button></div>}
         {/* View Selector */}
-        <div className="flex items-center justify-between mt-4">
+        <div className="flex flex-wrap gap-2 items-center justify-between mt-4">
           <AnimatedTabs
             className="intro-cal-tabs"
             tabs={[
@@ -555,7 +560,7 @@ export default function CalendarPage() {
           />
           <div className="flex items-center gap-1">
             <motion.button
-              onClick={() => navigate(-1)}
+              aria-label="Previous period" onClick={() => navigate(-1)}
               className="p-2 rounded-full hover:bg-black/5 text-black/60 transition-colors"
               whileHover={{ x: -3, scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
@@ -573,7 +578,7 @@ export default function CalendarPage() {
             </motion.button>
             <FocusModeToggle isActive={focusMode} onToggle={() => setFocusMode(!focusMode)} />
             <motion.button
-              onClick={() => navigate(1)}
+              aria-label="Next period" onClick={() => navigate(1)}
               className="p-2 rounded-full hover:bg-black/5 text-black/60 transition-colors"
               whileHover={{ x: 3, scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
@@ -584,17 +589,17 @@ export default function CalendarPage() {
         </div>
 
         {/* Week Stats */}
-        <WeekStats
+        {!focusMode && <WeekStats
           totalClasses={classes.length}
           totalEvents={filteredEvents.filter(e => !e.id.startsWith("task_")).length}
           totalHours={weeklyHours}
           busyPercentage={Math.min(100, Math.round((weeklyHours / 40) * 100))}
-          className="mt-3"
-        />
+          className="mt-3 flex-wrap"
+        />}
 
         {/* Calendar & Tag Filters */}
         <div className="flex gap-2 flex-wrap items-center mt-3">
-          <button onClick={() => setSelectedCalendar(null)} className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${selectedCalendar === null ? "bg-black text-white" : "bg-black/5 text-black/60 hover:bg-black/10"}`}>
+          <button onClick={() => {setSelectedCalendar(null);setActiveTag(null)}} className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${selectedCalendar === null ? "bg-black text-white" : "bg-black/5 text-black/60 hover:bg-black/10"}`}>
             All
           </button>
           {calendars.map((cal) => {
@@ -603,7 +608,7 @@ export default function CalendarPage() {
             return (
               <div key={cal.id} className="group relative flex items-center">
                 <button
-                  onClick={() => setSelectedCalendar(active ? null : cal.name)}
+                  onClick={() => {setSelectedCalendar(active ? null : cal.name);setActiveTag(null)}}
                   className="px-2.5 py-1 rounded-full text-xs font-semibold transition-all hover:-translate-y-px"
                   style={active
                     ? { background: hex, color: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.18)" }
@@ -611,7 +616,7 @@ export default function CalendarPage() {
                 >
                   {cal.name}
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); setEditCal(cal); }} className="ml-0.5 w-4 h-4 rounded-full text-black/40 hover:text-black items-center justify-center hidden group-hover:flex transition-colors" title="Edit calendar">
+                <button onClick={(e) => { e.stopPropagation(); setEditCal(cal); }} className="ml-0.5 w-6 h-6 rounded-full text-black/50 hover:text-black items-center justify-center flex transition-colors" title={"Edit "+cal.name+" calendar"}>
                   <Pencil className="w-2.5 h-2.5" />
                 </button>
               </div>
@@ -619,12 +624,13 @@ export default function CalendarPage() {
           })}
           {showAddCalendar ? (
             <div className="flex items-center gap-1">
-              <input autoFocus value={newCalName} onChange={(e) => setNewCalName(e.target.value)} placeholder="Name..." className="h-6 w-24 px-2 text-xs border border-black/20 rounded-full bg-white text-black focus:outline-none focus:ring-1 focus:ring-black/30" onKeyDown={(e) => { if (e.key === "Enter" && newCalName.trim()) { addCalendar(newCalName.trim(), newCalColor); setNewCalName(""); setShowAddCalendar(false); } }} onBlur={() => { if (!newCalName) setShowAddCalendar(false); }} />
+              <input aria-label="New calendar name" maxLength={50} autoFocus value={newCalName} onChange={(e) => setNewCalName(e.target.value)} placeholder="Name..." className="h-6 w-24 px-2 text-xs border border-black/20 rounded-full bg-white text-black focus:outline-none focus:ring-1 focus:ring-black/30" onKeyDown={(e) => { if (e.key === "Enter" && newCalName.trim()) { createCalendar(); } }} onBlur={() => { if (!newCalName) setShowAddCalendar(false); }} />
               <div className="flex gap-0.5">
                 {COLOR_OPTIONS.slice(0, 6).map((c) => (
                   <button key={c} type="button" onClick={() => setNewCalColor(c)} className={`w-4 h-4 rounded-full ${c} ${newCalColor === c ? "ring-2 ring-offset-1 ring-black/30" : ""}`} />
                 ))}
               </div>
+              <button className="px-2 py-1 bg-violet-100 rounded-lg text-sm" onClick={createCalendar}>Save</button>
             </div>
           ) : (
             <button onClick={() => setShowAddCalendar(true)} className="flex items-center gap-1 px-2 py-1 rounded-full text-xs text-black/40 hover:text-black border border-dashed border-black/20 hover:border-black/40 transition-colors">
@@ -650,9 +656,9 @@ export default function CalendarPage() {
                   >
                     {tag.name}
                   </button>
-                  <button onClick={() => handleDeleteTag(tag.name)} className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-400 text-white items-center justify-center text-[7px] hidden group-hover:flex">
+                  {selectedCalendar && <button aria-label={"Remove "+tag.name+" filter"} onClick={() => handleDeleteTag(tag.name)} className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-400 text-white items-center justify-center text-[7px] hidden group-hover:flex">
                     <X className="w-2 h-2" />
-                  </button>
+                  </button>}
                 </div>
               );
             })}
@@ -669,7 +675,7 @@ export default function CalendarPage() {
                 </div>
               </form>
             ) : (
-              <button onClick={() => setShowAddTag(true)} className="w-5 h-5 rounded-full border border-dashed border-black/20 flex items-center justify-center text-black/40 hover:border-black/40 hover:text-black transition-colors">
+              <button aria-label="Add filter" onClick={() => setShowAddTag(true)} className="w-5 h-5 rounded-full border border-dashed border-black/20 flex items-center justify-center text-black/40 hover:border-black/40 hover:text-black transition-colors">
                 <Plus className="w-2.5 h-2.5" />
               </button>
             ))}
@@ -678,7 +684,7 @@ export default function CalendarPage() {
       </motion.header>
 
       {/* Focus Suggestion */}
-      {(view === "week" || view === "5day") && (
+      {!focusMode && (view === "week" || view === "5day") && (
         <div className="max-w-7xl mx-auto mb-4">
           <FocusSuggestion gaps={focusGaps} />
         </div>
@@ -711,37 +717,31 @@ export default function CalendarPage() {
                 onEventDrop={handleEventDrop}
                 onEventCreate={async (ev) => {
                   try {
-                    await fetch("/api/calendar", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        title: ev.title || "Untitled",
-                        startTime: ev.startTime,
-                        endTime: ev.endTime,
-                        category: selectedCalendar || "Personal",
-                        // File the event under the active filter tag, so it shows
-                        // up in the view it was created from (Outlook-style tags).
-                        role: activeTag || "",
-                      }),
+                    const res=await fetch("/api/calendar", {
+                      method:"POST", headers:{"Content-Type":"application/json"},
+                      body:JSON.stringify({...ev,title:ev.title || "Untitled",category:selectedCalendar || "Personal",role:activeTag || ""}),
                     });
-                    fetchEvents();
+                    if(!res.ok) throw Error();
                   } catch { toast.error("Failed to create event"); }
+                  fetchEvents();
                 }}
                 onEventUpdate={async (ev) => {
                   try {
-                    await fetch("/api/calendar", {
-                      method: "PATCH",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ id: ev.id, title: ev.title, startTime: ev.startTime, endTime: ev.endTime }),
+                    if (ev.id.startsWith("task_")) {
+                      await changeTask(ev.id.slice(5),{dueDate:ev.allDay?dayKey(new Date(ev.startTime)):ev.startTime});
+                      return;
+                    }
+                    const res=await fetch("/api/calendar", {
+                      method: "PATCH",headers:{"Content-Type":"application/json"},
+                      body:JSON.stringify({id:ev.id,title:ev.title,startTime:ev.startTime,endTime:ev.endTime}),
                     });
-                    fetchEvents();
-                  } catch { toast.error("Failed to update event"); }
+                    if (!res.ok) throw Error();
+                  } catch { toast.error("Failed to update schedule"); }
+                  fetchEvents();
                 }}
                 onEventDelete={async (id) => {
-                  try {
-                    await fetch(`/api/calendar?id=${id}`, { method: "DELETE" });
-                    fetchEvents();
-                  } catch { toast.error("Failed to delete event"); }
+                  if(id.startsWith("task_") || id.startsWith("class:")) return fetchEvents();
+                  await deleteEvent(id);
                 }}
               />
             </BlurFade>
@@ -749,14 +749,14 @@ export default function CalendarPage() {
         </div>
 
         {/* Task Sidebar */}
-        <aside className="hidden lg:block w-64 shrink-0">
+        {!focusMode && <aside className="hidden xl:block w-64 shrink-0">
           <div className="sticky top-4 space-y-3">
           {/* Mini Calendar Widget (ClickUp-style) */}
           <BlurFade delay={0.15} direction="right" duration={0.4}>
             <MiniCalendar
               currentDate={currentDate}
-              onDateSelect={(date) => { setCurrentDate(date); setView("day"); }}
-              events={filteredEvents}
+              onDateSelect={(date) => showDate(date,"day")}
+              events={visibleRows}
             />
           </BlurFade>
           {/* Schedule Heatmap */}
@@ -765,6 +765,7 @@ export default function CalendarPage() {
           </BlurFade>
           {/* Unscheduled Tasks Panel (ClickUp-style) */}
           <UnscheduledPanel
+            onScheduleTask={id=>taskAction(id)}
             tasks={tasks.filter(t => !t.dueDate).map(t => ({ id: t.id, title: t.title, priority: t.priority, status: t.status }))}
           />
           {/* Task Panel */}
@@ -799,10 +800,10 @@ export default function CalendarPage() {
               <div key={label} className="mb-3">
                 <p className="text-[10px] uppercase tracking-wider font-semibold text-black/40 mb-1">{label}</p>
                 {items.slice(0, 4).map((t) => (
-                  <div key={t.id} className="flex items-start gap-1.5 py-1">
+                  <Link key={t.id} href={taskHref(t.id,t.dueDate)} className="flex items-start gap-1.5 py-1 hover:underline">
                     <div className="w-3 h-3 rounded-full border border-black/20 mt-0.5 shrink-0" />
                     <span className="text-xs text-black/70 leading-tight">{t.title}</span>
-                  </div>
+                  </Link>
                 ))}
                 {items.length > 4 && <p className="text-[10px] text-black/30">+{items.length - 4} more</p>}
               </div>
@@ -841,7 +842,7 @@ export default function CalendarPage() {
           </GlowCard>
           </BlurFade>
           </div>
-        </aside>
+        </aside>}
       </div>
 
       {/* Add Event Dialog */}
@@ -878,7 +879,10 @@ export default function CalendarPage() {
               {selectedEvent.id.startsWith("task_") ? (
                 <div className="space-y-3">
                   <p className="text-sm text-black/60">Task due {format(new Date(selectedEvent.startTime), "MMM d, yyyy")}</p>
-                  <a href="/tasks"><Button variant="outline" size="sm" onClick={() => setSelectedEvent(null)}>Go to Tasks</Button></a>
+                  <div className="flex gap-3 items-center">
+                    <Button size="sm" onClick={()=>taskAction(selectedEvent.id.slice(5),true)}>Mark done</Button>
+                    <Link className="underline" href={taskHref(selectedEvent.id.slice(5),tasks.find(t=>t.id===selectedEvent.id.slice(5))?.dueDate)}>Edit in Tasks</Link>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -886,6 +890,7 @@ export default function CalendarPage() {
                     <div><span className="text-black/50">Start:</span><p className="font-medium text-black">{format(new Date(selectedEvent.startTime), "MMM d, h:mm a")}</p></div>
                     <div><span className="text-black/50">End:</span><p className="font-medium text-black">{format(new Date(selectedEvent.endTime), "MMM d, h:mm a")}</p></div>
                   </div>
+                  {selectedEvent.description && <p className="whitespace-pre-wrap text-sm">{selectedEvent.description}</p>}
                   {selectedEvent.location && <div className="text-sm"><span className="text-black/50">Location:</span><p className="font-medium text-black">{selectedEvent.location}</p></div>}
                   {selectedEvent.role && <Badge variant="secondary">{selectedEvent.role}</Badge>}
                   <div className="pt-3 border-t flex items-center gap-2">
@@ -977,7 +982,10 @@ export default function CalendarPage() {
           cal={editCal}
           calendars={calendars}
           colorOptions={COLOR_OPTIONS}
-          updateCalendar={updateCalendar}
+          updateCalendar={(id,updates)=>{
+            if(selectedCalendar===editCal.name && updates.name) setSelectedCalendar(updates.name);
+            updateCalendar(id,updates);
+          }}
           addTag={addTag}
           setTagColor={setTagColor}
           deleteTag={deleteTag}
@@ -987,25 +995,19 @@ export default function CalendarPage() {
       )}
 
       <ConfirmDialog open={!!tagToDelete} onOpenChange={(open) => !open && setTagToDelete(null)} title={`Delete "${tagToDelete}" tag?`} description="Events with this tag will have it removed." onConfirm={confirmDeleteTag} />
-      <ConfirmDialog open={!!calendarToDelete} onOpenChange={(open) => !open && setCalendarToDelete(null)} title="Delete this calendar?" description="This will delete the calendar and its events." onConfirm={async () => {
-        if (calendarToDelete) {
-          const cal = calendars.find((c) => c.id === calendarToDelete);
-          if (cal) {
-            const calEvents = events.filter((e) => e.category === cal.name);
-            for (const ev of calEvents) { try { await fetch(`/api/calendar?id=${ev.id}`, { method: "DELETE" }); } catch {} }
-            setEvents((prev) => prev.filter((e) => e.category !== cal.name));
-            if (selectedCalendar === cal.name) setSelectedCalendar(null);
-          }
+      <ConfirmDialog open={!!calendarToDelete} onOpenChange={(open) => !open && setCalendarToDelete(null)}
+        title="Remove this calendar?" confirmLabel="Move and remove"
+        description={"Its events and classes will move to "+(calendars.find(c=>c.id==="default")?.name||"Personal")+". No events will be deleted."}
+        onConfirm={()=>{
+          if (!calendarToDelete || calendarToDelete==="default") return;
           deleteCalendar(calendarToDelete);
-          toast.success("Calendar deleted");
-          setCalendarToDelete(null);
-        }
-      }} />
+          setSelectedCalendar(null); setActiveTag(null); setCalendarToDelete(null);
+        }} />
 
       {/* Keyboard Shortcuts (ClickUp-style) */}
       <KeyboardShortcuts onAction={(action) => {
         switch (action) {
-          case "new-event": setShowAdd(true); break;
+          case "new-event": handleTimeSlotClick(currentDate,9); break;
           case "new-class": setShowAddClass(true); break;
           case "today": setCurrentDate(new Date()); break;
           case "day": setView("day"); break;
@@ -1019,7 +1021,7 @@ export default function CalendarPage() {
 
       {/* Command Palette (Cmd+K) */}
       <CommandPalette commands={[
-        { id: "new-event", label: "Create new event", icon: <Plus className="w-4 h-4" />, action: () => setShowAdd(true), category: "Actions" },
+        { id: "new-event", label: "Create new event", icon: <Plus className="w-4 h-4" />, action: () => handleTimeSlotClick(currentDate,9), category: "Actions" },
         { id: "new-class", label: "Add a class", icon: <BookOpen className="w-4 h-4" />, action: () => setShowAddClass(true), category: "Actions" },
         { id: "today", label: "Go to today", icon: <CalendarIcon className="w-4 h-4" />, action: () => setCurrentDate(new Date()), category: "Navigation" },
         { id: "day-view", label: "Switch to Day view", icon: <CalendarIcon className="w-4 h-4" />, action: () => setView("day"), category: "Views" },
@@ -1058,6 +1060,9 @@ function EditCalendarDialog({ cal, calendars, colorOptions, updateCalendar, addT
 
   const save = () => {
     if (!name.trim()) return;
+    if(calendars.some(c=>c.id!==cal.id && c.name.toLowerCase()===name.trim().toLowerCase())){
+      toast.error("This calendar name is already used.");return;
+    }
     updateCalendar(cal.id, { name: name.trim(), color });
     onClose();
   };
@@ -1072,7 +1077,7 @@ function EditCalendarDialog({ cal, calendars, colorOptions, updateCalendar, addT
         <div className="space-y-4">
           <div>
             <label className="text-sm font-medium text-black/80">Name</label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} />
+            <Input maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
             <label className="text-sm font-medium text-black/80 block mb-1.5">Colour</label>
@@ -1208,6 +1213,7 @@ function EventForm({ calendars, event, onSaved, onCancel, defaultStartTime, defa
     role: event?.role || defaultTag || "",
     category: event?.category || defaultCalendar || calendars[0]?.name || "",
     location: event?.location || "",
+    description: event?.description || "",
   });
   const [saving, setSaving] = useState(false);
 
@@ -1216,7 +1222,13 @@ function EventForm({ calendars, event, onSaved, onCancel, defaultStartTime, defa
     setSaving(true);
     // Hours per calendar are derived from each event's duration in Analytics —
     // no manual hours field needed.
-    const payload = { ...form };
+    const start = new Date(form.startTime), end = new Date(form.endTime);
+    if (!form.title.trim() || !(end>start)) {
+      toast.error("Enter a title and choose an end after the start.");
+      setSaving(false);
+      return;
+    }
+    const payload = { ...form, title:form.title.trim(), startTime:start.toISOString(), endTime:end.toISOString() };
     try {
       if (event) {
         const res = await fetch("/api/calendar", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: event.id, ...payload }) });
@@ -1227,6 +1239,7 @@ function EventForm({ calendars, event, onSaved, onCancel, defaultStartTime, defa
         if (!res.ok) throw new Error();
         toast.success("Event created");
       }
+      scheduleChanged();
       onSaved();
     } catch { toast.error(event ? "Failed to update" : "Failed to create"); }
     finally { setSaving(false); }
@@ -1238,7 +1251,8 @@ function EventForm({ calendars, event, onSaved, onCancel, defaultStartTime, defa
         <label className="text-sm font-medium text-black/80">Title *</label>
         <Input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <Input aria-label="Event notes" placeholder="Notes (optional)" maxLength={2000} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/>
+      <div className="grid gap-3">
         <DateTimeField label="Start *" required value={form.startTime} onChange={(startTime) => setForm({ ...form, startTime })} />
         <DateTimeField label="End *" required value={form.endTime} onChange={(endTime) => setForm({ ...form, endTime })} />
       </div>
@@ -1299,6 +1313,9 @@ function ClassForm({ onSaved, onCancel, existing, calendars, defaultCalendar }: 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title || form.days.length === 0) { toast.error("Fill in title and select days"); return; }
+    if (form.endTime<=form.startTime || (form.startDate && form.endDate && form.endDate<form.startDate)) {
+      toast.error("Check your start and end dates and times."); return;
+    }
     // Preserve id when editing an existing class; generate one for a new class.
     onSaved({ ...form, id: existing?.id ?? `class_${Date.now().toString(36)}` });
   };

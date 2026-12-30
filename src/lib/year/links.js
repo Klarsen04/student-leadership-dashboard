@@ -1,4 +1,5 @@
 // The original Task and Event remain authoritative if changed in another view.
+import { taskDay, taskTime, taskInstant } from "../schedule";
 import { iso, pad } from "./planner";
 const clock = (d) => pad(d.getHours()) + ":" + pad(d.getMinutes());
 export function mergeLinks(data, links) {
@@ -16,14 +17,24 @@ export function mergeLinks(data, links) {
         item.done = r.status === "done";
         item.priority = r.priority[0].toUpperCase() + r.priority.slice(1);
       }
-      if (x.startISO !== start || (!isTask && x.endISO !== r.endTime)) {
-        item.date = iso(new Date(start));
-        item.time = clock(new Date(start));
+      if (x.startISO !== start || (!isTask && x.endISO !== r.endTime) || x.time) {
+        item.date = isTask ? taskDay(start) : iso(new Date(start));
+        item.time = isTask ? taskTime(start) : clock(new Date(start));
         if (!isTask) {
           item.end = clock(new Date(r.endTime));
-          item.until = iso(new Date(r.endTime));
+          const last = iso(new Date(r.endTime));
+          item.until = last === item.date && !x.until ? x.until : last;
         }
       }
+      // Preserve exact instants on unrelated saves, including when travelling.
+      item.original = {
+        date: item.date,
+        time: item.time,
+        end: item.end,
+        until: item.until,
+        start,
+        finish: r.endTime || x.endISO,
+      };
       delete item.startISO;
       delete item.endISO;
       return [item];
@@ -38,11 +49,24 @@ export function serializeItem(x) {
     : x.time
       ? new Date(start.getTime() + 3600000)
       : new Date((x.until || x.date) + "T23:59:59");
+  const { original, ...fields } = x;
+  const unchanged =
+    original &&
+    original.date === x.date &&
+    original.time === x.time &&
+    original.end === x.end &&
+    original.until === x.until;
   return {
-    ...x,
+    ...fields,
     detail: x.detail || "",
     ...(task ? { done: !!x.done, priority: x.priority || "Medium" } : {}),
-    startISO: start.toISOString(),
-    endISO: end.toISOString(),
+    startISO: unchanged
+      ? original.start
+      : task
+        ? x.time
+          ? taskInstant(x.date, x.time)
+          : new Date(x.date).toISOString()
+        : start.toISOString(),
+    endISO: unchanged && original.finish ? original.finish : end.toISOString(),
   };
 }

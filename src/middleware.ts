@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const protectedPaths = ["/year", "/dashboard", "/calendar", "/analytics", "/reflections", "/planner"];
+const protectedPaths = ["/tasks", "/settings", "/year", "/dashboard", "/calendar", "/analytics", "/reflections", "/planner"];
 
 function generateNonce() {
   const array = new Uint8Array(16);
@@ -58,7 +58,7 @@ export function middleware(request: NextRequest) {
       request.cookies.get("__Secure-next-auth.session-token");
     if (!sessionToken) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("callbackUrl", pathname);
+      loginUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
       const redirectResponse = NextResponse.redirect(loginUrl);
       setSecurityHeaders(redirectResponse, nonce);
       return redirectResponse;

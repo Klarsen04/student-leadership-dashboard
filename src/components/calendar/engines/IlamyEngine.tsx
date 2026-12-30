@@ -63,6 +63,7 @@ export default function IlamyEngine({
       [...events, ...classesToEvents(classes, currentDate, view)].map((e) => ({
         id: e.id,
         title: e.title,
+        allDay: e.allDay,
         start: toWallClock(e.startTime),
         end: toWallClock(e.endTime),
         description: e.description,
@@ -113,6 +114,8 @@ export default function IlamyEngine({
       }}
     >
       <IlamyCalendar
+        key={currentDate.toDateString()+view}
+        headerComponent={<></>}
         events={ilamyEvents as any}
         initialView={VIEW_MAP[view] as any}
         initialDate={currentDate}

@@ -6,86 +6,37 @@ import { signOut, useSession } from "next-auth/react";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useMicro, SOFT_SPRING, SPRING } from "@/components/micro-motion";
-import {
-  LayoutDashboard,
-  Calendar,
-  CheckSquare,
-  BookOpen,
-  BarChart3,
-  LogOut,
-  Menu,
-  X,
-  Settings,
-  Sparkles,
-  NotebookPen,
-  CalendarRange,
-} from "lucide-react";
-import { useState } from "react";
+import { Sparkles, LogOut } from "lucide-react";
 import { NotificationBell } from "@/components/Notifications";
+import { primaryNav, moreNav } from "./navigation";
 
-const nav = [
-  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
-  { href: "/calendar", label: "Calendar", icon: Calendar },
-  { href: "/tasks", label: "Tasks", icon: CheckSquare },
-  { href: "/reflections", label: "Reflections", icon: BookOpen },
-  { href: "/year", label: "2027 Planner", icon: CalendarRange },
-  { href: "/planner", label: "Planner", icon: NotebookPen },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
+const nav=[...primaryNav,...moreNav];
 
 export function Sidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const [mobileOpen, setMobileOpen] = useState(false);
+
   const micro = useMicro();
 
   return (
     <>
-      {/* Mobile toggle - hidden, replaced by BottomNav */}
-      <button
-        onClick={() => setMobileOpen(true)}
-        className="hidden"
-      >
-        <Menu className="w-5 h-5" />
-      </button>
-
-      {/* Overlay - hidden on mobile, BottomNav replaces mobile navigation */}
-      {mobileOpen && (
-        <div
-          className="hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      <aside
-        className={cn(
-          "fixed md:sticky top-0 left-0 h-screen w-[260px] flex flex-col z-50 transition-transform md:translate-x-0",
-          "bg-background border-r border-border",
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        )}
-      >
+      <aside className="hidden md:flex sticky top-0 h-screen w-[228px] lg:w-[248px] shrink-0 flex-col z-50 bg-background border-r border-border">
         {/* Logo */}
         <div className="p-5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center">
               <Sparkles className="w-4 h-4 text-white" />
             </div>
-            <span className="font-bold text-base tracking-tight">Leadership OS</span>
+            <span className="font-bold text-base tracking-tight">Leadora</span>
           </div>
           <div className="flex items-center gap-1">
             <NotificationBell />
-            <button
-              onClick={() => setMobileOpen(false)}
-              className="md:hidden p-1.5 hover:bg-white/[0.06] rounded-lg transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
+
           </div>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <nav aria-label="Main" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {nav.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -106,7 +57,7 @@ export function Sidebar() {
                 )}
                 <Link
                   href={item.href}
-                  onClick={() => setMobileOpen(false)}
+                  aria-current={active?"page":undefined}
                   className={cn(
                     "nav-item group",
                     active ? "nav-item-active" : "nav-item-inactive"

@@ -11,6 +11,7 @@ export interface EngineEvent {
   location: string | null;
   isLed: boolean;
   description?: string;
+  allDay?: boolean;
 }
 
 export interface EngineClass {

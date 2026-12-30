@@ -2,6 +2,12 @@
 import "./year.css";
 import { serializeItem, mergeLinks } from "@/lib/year/links";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { CLASSES, scheduleItems, validDay } from "@/lib/schedule";
+import { classOccurrences } from "@/components/calendar/engines/classEvents";
+import { useSyncedSetting } from "@/lib/synced-setting";
+import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -286,15 +292,19 @@ function ItemList({ items, edit, update, courses, today, dates = false }) {
           late = (x.until || x.date) < today && !x.done && ["Task", "Assignment"].includes(x.kind);
         return (
           <div className={"item " + (x.done ? "done" : "")} key={x.id}>
-            <button
-              className="check"
-              role="checkbox"
-              aria-checked={!!x.done}
-              aria-label={(x.done ? "Reopen " : "Complete ") + x.title}
-              onClick={() => update({ ...x, done: !x.done })}
-            >
-              {x.done && ic(Check, 15)}
-            </button>
+            {x.source && x.source !== "tasks" ? (
+              ic(types[x.kind], 19)
+            ) : (
+              <button
+                className="check"
+                role="checkbox"
+                aria-checked={!!x.done}
+                aria-label={(x.done ? "Reopen " : "Complete ") + x.title}
+                onClick={() => update({ ...x, done: !x.done })}
+              >
+                {x.done && ic(Check, 15)}
+              </button>
+            )}
             <button className="itemText" onClick={() => edit(x.kind, x)}>
               <div>
                 <strong>{x.title}</strong>
@@ -303,7 +313,8 @@ function ItemList({ items, edit, update, courses, today, dates = false }) {
                     {displayCourse(c) || x.tag || x.kind}
                   </span>
                   {x.priority === "High" && <span className="late">High priority</span>}
-                  {x.series && ic(Repeat2, 15)}
+                  {(x.series || x.source === "class") && ic(Repeat2, 15)}
+                  {x.source && ic(ExternalLink, 13)}
                   {late && <span className="late">Overdue</span>}
                 </div>
               </div>
@@ -321,6 +332,10 @@ function ItemList({ items, edit, update, courses, today, dates = false }) {
 }
 
 export default function Home() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const [feed, setFeed] = useState({ tasks: [], events: [] });
+  const { value: classes } = useSyncedSetting(CLASSES);
   const [data, setData] = useState(empty),
     [ready, setReady] = useState(false),
     [error, setError] = useState(""),
@@ -330,17 +345,38 @@ export default function Home() {
     lock = useRef(false),
     toastTimer = useRef(),
     loadSeq = useRef(0);
-  const [page, setPage] = useState("Dashboard"),
-    [date, setDate] = useState("2027-01-01"),
-    [today, setToday] = useState(""),
-    [mode, setMode] = useState("Month");
+  const [today, setToday] = useState(current);
+  const section = params.get("section"),
+    target = params.get("date"),
+    scale = params.get("mode");
+  const page = Object.hasOwn(screenType, section) ? section : "Dashboard";
+  const date = validDay(target) ? target : initial(today);
+  const mode = ["Year", "Month", "Week"].includes(scale) ? scale : "Month";
+  const unscheduled = useRef([]);
   const [toast, setToast] = useState(""),
     [modal, setModal] = useState(null),
     [quick, setQuick] = useState(false);
   const [filter, setFilter] = useState("Open"),
     [courseFilter, setCourseFilter] = useState(""),
     [search, setSearch] = useState("");
-  const [calMonth, setCalMonth] = useState("2027-01-01");
+  const [calMonth, setCalMonth] = useState(() => month(date));
+  const year = date.slice(0, 4);
+  useEffect(() => setCalMonth(month(date)), [date]);
+  useEffect(() => {
+    const close = () => {
+      setQuick(false);
+      setModal(null);
+    };
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, []);
+  function navigate(section, nextDate, scale) {
+    const url = "/year?" + new URLSearchParams({ section, date: nextDate, mode: scale });
+    if (section !== page) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  }
+  const pick = (d) => navigate(page, d, mode);
+  const setMode = (m) => navigate(page, date, m);
   function notify(s) {
     setToast(s);
     clearTimeout(toastTimer.current);
@@ -350,13 +386,18 @@ export default function Home() {
     if (lock.current) return;
     const n = ++loadSeq.current;
     try {
-      const response = await fetch("/api/year", { cache: "no-store" });
+      const response = await fetch("/api/year?year=" + year, { cache: "no-store" });
       if (!response.ok)
         throw Error("Could not open your planner. Check your connection and try again.");
       const result = await response.json();
       if (n !== loadSeq.current || lock.current) return;
       revision.current = result.revision;
       versions.current = result.versions;
+      // Retain assignment metadata when Tasks temporarily clears a due date.
+      unscheduled.current = (result.data.items || []).filter(
+        (x) => result.links?.[x.id]?.dueDate === null
+      );
+      setFeed(result.schedule || { tasks: [], events: [] });
       setData({ ...empty, ...mergeLinks(result.data, result.links) });
       setReady(true);
       setError("");
@@ -368,12 +409,7 @@ export default function Home() {
   useEffect(() => {
     const now = current();
     setToday(now);
-    pick(initial(now));
-    load();
-    const focus = () => {
-      setToday(current());
-      if (!document.querySelector("dialog[open]")) load();
-    };
+
     const key = (e) => {
       if (e.key === "Escape") {
         setQuick(false);
@@ -391,14 +427,23 @@ export default function Home() {
       }
     };
     const timer = setInterval(() => setToday(current()), 60000);
-    window.addEventListener("focus", focus);
+
     window.addEventListener("keydown", key);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", focus);
+
       window.removeEventListener("keydown", key);
     };
   }, []);
+  useEffect(() => {
+    load();
+    // Refresh the projection when switching years, not on every date selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year]);
+  useScheduleRefresh(() => {
+    setToday(current());
+    if (!modal) load();
+  });
   async function save(changes, msg = "", dismiss = true, file = null) {
     if (lock.current || !ready) {
       if (!ready) notify("Please wait until the planner has loaded.");
@@ -414,13 +459,17 @@ export default function Home() {
       body.append(
         "payload",
         JSON.stringify({
-          data: { ...newer, items: newer.items.map(serializeItem) },
+          data: { ...newer, items: [...newer.items.map(serializeItem), ...unscheduled.current] },
           revision: revision.current,
           versions: versions.current,
         })
       );
       if (file) body.append("file", file);
-      const r = await fetch("/api/year", { method: "POST", headers: postHeaders, body });
+      const r = await fetch("/api/year?year=" + year, {
+        method: "POST",
+        headers: postHeaders,
+        body,
+      });
       const result = await r.json().catch(() => ({
         error:
           r.status === 413
@@ -432,6 +481,7 @@ export default function Home() {
         throw Error(result.error || "Could not save changes.");
       }
       setData(newer);
+      scheduleChanged();
       versions.current = result.versions;
       revision.current = result.revision;
       if (dismiss) setModal(null);
@@ -451,22 +501,24 @@ export default function Home() {
       }
     }
   }
-  function pick(d) {
-    setDate(d);
-    setCalMonth(month(d));
-  }
-  function go(view) {
-    setPage(view);
+  function go(view, nextDate = date, nextMode = view === "Calendar" ? "Month" : mode) {
+    navigate(view, nextDate, nextMode);
     setFilter("Open");
     setCourseFilter("");
     setQuick(false);
     setModal(null);
-    if (view === "Calendar") setMode("Month");
+
     window.scrollTo({ top: 0 });
   }
   function edit(type, x = {}, extra = {}) {
     setQuick(false);
     setToast("");
+    if (x.source) {
+      setModal(null);
+      router.push(x.href);
+      return;
+    }
+    if (ready) loadSeq.current++;
     setModal({ type, x, ...extra });
   }
   function openSearch() {
@@ -476,7 +528,39 @@ export default function Home() {
   function addNew(type, extra = {}) {
     edit(type, {}, extra);
   }
-  const { items, courses, files, goals, habits, notes, weekStart } = data;
+  const { courses, files, goals, habits, notes, weekStart } = data;
+  const items = useMemo(() => {
+    const start = new Date(year + "-01-01T00:00");
+    const meetings = classOccurrences(classes, start, 366);
+    const linked = new Set(data.items.map((x) => x.id));
+    return [
+      ...data.items,
+      ...scheduleItems(feed.tasks, [...feed.events, ...meetings], linked, year),
+    ];
+  }, [data.items, classes, year, feed]);
+  async function checkItem(x) {
+    if (!x.source) return save({ items: place(data.items, x) }, "", false);
+    if (lock.current || x.source !== "tasks") return;
+    lock.current = true;
+    loadSeq.current++;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/tasks", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: x.id, status: x.done ? "done" : "todo" }),
+      });
+      if (!response.ok) throw Error();
+      const task = await response.json();
+      setFeed((prev) => ({ ...prev, tasks: place(prev.tasks, task) }));
+      scheduleChanged();
+    } catch {
+      notify("Could not update this task. Please try again.");
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   const sorted = useMemo(() => ordered(items), [items]);
   const name = data.name.trim().split(/\s+/);
   const week = weeks(date, weekStart),
@@ -484,16 +568,14 @@ export default function Home() {
   const deadlines = sorted.filter((x) => !x.done && ["Assignment", "Task"].includes(x.kind));
   const listProps = {
     edit,
-    update: (x) => save({ items: place(items, x) }, "", false),
+    update: checkItem,
     courses,
     today,
   };
   const miniProps = { weekStart, items, today, value: date };
   const quickAdd = (kind) => addNew(kind, { course: courseFilter });
   const gotoDate = (d, m = "Week") => {
-    pick(d);
-    go("Calendar");
-    setMode(m);
+    go("Calendar", d, m);
   };
   const dayStrip = <DayStrip dates={week} selected={date} set={pick} items={items} today={today} />;
   const quickMenu = (
@@ -624,14 +706,22 @@ export default function Home() {
             <button
               className="today"
               onClick={() => {
-                pick(today || date);
-                setMode("Month");
+                navigate(page, today || date, "Month");
               }}
             >
               Today
             </button>
             <Tabs opts={["Year", "Month", "Week"]} value={mode} onChange={setMode} />
           </div>
+        </div>
+        <div className="inline scheduleLinks">
+          <Link className="textBtn" href={"/calendar?view=day&date=" + date}>
+            {ic(CalendarDays, 16)} Day schedule
+          </Link>
+          <Link className="textBtn" href={"/tasks?date=" + date}>
+            {ic(ListChecks, 16)} Task board
+          </Link>
+          <span>{dateShort(date)}</span>
         </div>
         {mode === "Year" ? (
           <div className="yearGrid">
@@ -736,6 +826,11 @@ export default function Home() {
       <section className="card">
         <div className="row wrap">
           <Tabs opts={["Open", "Done", "All"]} value={filter} onChange={setFilter} />
+          {type === "Task" && (
+            <Link className="textBtn" href={"/tasks?date=" + date}>
+              Open task board {ic(ExternalLink, 15)}
+            </Link>
+          )}
           {type === "Assignment" && (
             <select
               aria-label="Filter by course"
@@ -1019,14 +1114,14 @@ export default function Home() {
         Note: "notes",
       }[type] || "items";
     let changes = {
-      [key]: whole ? items.filter((i) => i.series !== x.series) : without(data[key], x),
+      [key]: whole ? data.items.filter((i) => i.series !== x.series) : without(data[key], x),
     };
     if (type === "Course") {
-      changes.items = items.map((i) => (i.course === x.id ? { ...i, course: "" } : i));
+      changes.items = data.items.map((i) => (i.course === x.id ? { ...i, course: "" } : i));
       changes.files = files.map((i) => (i.course === x.id ? { ...i, course: "" } : i));
     }
     if (type === "Syllabus")
-      changes.items = items.map((i) => (i.file === x.id ? { ...i, file: "" } : i));
+      changes.items = data.items.map((i) => (i.file === x.id ? { ...i, file: "" } : i));
     await save(changes, "Removed from planner");
   }
   function modalContents() {
@@ -1120,7 +1215,9 @@ export default function Home() {
           </button>
         </>
       );
-    return <Editor {...{ modal, data, save, close, edit, remove, date, today, busy }} />;
+    return (
+      <Editor schedule={items} {...{ modal, data, save, close, edit, remove, date, today, busy }} />
+    );
   }
   const currentType = screenType[page],
     academic = ["Courses", "Assignments", "Syllabi"].includes(page);
@@ -1288,7 +1385,7 @@ export default function Home() {
   );
 }
 
-function Editor({ modal, data, save, close, edit, remove, date, today, busy }) {
+function Editor({ schedule, modal, data, save, close, edit, remove, date, today, busy }) {
   const { x, type, entry } = modal;
   const { items, courses, notes, files, habits, goals } = data;
   const isItem = kinds.includes(type),
@@ -1820,7 +1917,7 @@ function Editor({ modal, data, save, close, edit, remove, date, today, busy }) {
             <button
               type="button"
               className="soft"
-              onClick={() => saveFile("Planner-2027.ics", calendarFile(items), "text/calendar")}
+              onClick={() => saveFile("Planner-2027.ics", calendarFile(schedule), "text/calendar")}
             >
               {ic(Download, 16)}Calendar
             </button>

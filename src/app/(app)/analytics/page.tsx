@@ -1,5 +1,6 @@
 "use client";
 
+import { useScheduleRefresh } from "@/lib/useScheduleRefresh";
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { Calendar, CheckSquare, Target, BookOpen, TrendingUp, Flame, Zap, ArrowUpRight, ArrowDownRight } from "lucide-react";
@@ -46,8 +47,7 @@ export default function AnalyticsPage() {
   const { calendars } = useCalendars();
   const reduce = useReducedMotion();
 
-  useEffect(() => {
-    setLoading(true);
+  const refresh = () => {
     Promise.all([
       fetch(`/api/analytics?period=week&tz=${new Date().getTimezoneOffset()}`).then((r) => r.ok ? r.json() : null),
       fetch(`/api/analytics?period=month&tz=${new Date().getTimezoneOffset()}`).then((r) => r.ok ? r.json() : null),
@@ -57,7 +57,10 @@ export default function AnalyticsPage() {
       }
       setLoading(false);
     }).catch(() => setLoading(false));
-  }, []);
+  };
+  useEffect(refresh, []);
+  useScheduleRefresh(refresh);
+  if(!loading && !data) return <div role="alert">Analytics could not load. <button className="underline" onClick={refresh}>Retry</button></div>;
 
   if (loading || !data) {
     return (

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown, Calendar, GripVertical } from "lucide-react";
+import { ChevronDown, Calendar } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface UnscheduledTask {
@@ -59,19 +59,14 @@ export function UnscheduledPanel({ tasks, className, onScheduleTask }: Unschedul
             className="overflow-hidden"
           >
             <div className="px-2 pb-2 space-y-0.5 max-h-32 overflow-y-auto">
-              {unscheduled.slice(0, 8).map((task, idx) => (
+              {unscheduled.map((task, idx) => (
                 <motion.div
                   key={task.id}
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: idx * 0.05 }}
-                  className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-black/[0.03] group cursor-grab active:cursor-grabbing transition-colors"
-                  draggable
-                  onDragStart={(e: any) => {
-                    e.dataTransfer?.setData("text/plain", task.id);
-                  }}
+                  transition={{ delay: Math.min(idx,8) * 0.05 }}
+                  className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-black/[0.03] group transition-colors"
                 >
-                  <GripVertical className="w-3 h-3 text-black/20 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                   <div
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ background: PRIORITY_COLORS[task.priority] || PRIORITY_COLORS.medium }}
@@ -79,15 +74,12 @@ export function UnscheduledPanel({ tasks, className, onScheduleTask }: Unschedul
                   <span className="text-[11px] text-black/70 truncate flex-1">{task.title}</span>
                   <button
                     onClick={(e) => { e.stopPropagation(); onScheduleTask?.(task.id); }}
-                    className="opacity-0 group-hover:opacity-100 text-[9px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-medium transition-opacity hover:bg-purple-200"
+                    className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-medium transition-opacity hover:bg-purple-200"
                   >
                     Schedule
                   </button>
                 </motion.div>
               ))}
-              {unscheduled.length > 8 && (
-                <p className="text-[9px] text-black/30 text-center py-1">+{unscheduled.length - 8} more</p>
-              )}
             </div>
           </motion.div>
         )}
