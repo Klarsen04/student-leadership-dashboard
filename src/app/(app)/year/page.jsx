@@ -228,6 +228,66 @@ function courseOptions(courses) {
     </option>
   ));
 }
+function HabitYear({ habits, year, pick }) {
+  const [choice, choose] = useState("");
+  const rows = habits.filter((h) => h.id === choice);
+  const totals = new Map();
+  for (const h of rows.length ? rows : habits)
+    for (const d of h.dates) if (d.startsWith(year + "-")) totals.set(d, (totals.get(d) || 0) + 1);
+  const first = year + "-01-01";
+  const days = Array.from({ length: 366 }, (_, i) => add(first, i)).filter((d) =>
+    d.startsWith(year + "-")
+  );
+  return (
+    <details className="habitYear">
+      <summary>
+        {year} at a glance · {totals.size} active days
+      </summary>
+      <select
+        aria-label="Habit to show"
+        value={rows.length ? choice : ""}
+        onChange={(e) => choose(e.target.value)}
+      >
+        <option value="">All habits</option>
+        {habits.map((h) => (
+          <option key={h.id} value={h.id}>
+            {h.title}
+          </option>
+        ))}
+      </select>
+      <p>Deeper lavender shows more check-ins. Choose a month to jump to its first week.</p>
+      <div className="habitMonths">
+        {Array.from({ length: 12 }, (_, i) => {
+          const start = month(first, i);
+          const dates = days.filter((d) => d.slice(0, 7) === start.slice(0, 7));
+          return (
+            <button key={start} onClick={() => pick(start)}>
+              <span>
+                {fmt(start, { month: "short" })} · {dates.filter((d) => totals.has(d)).length} days
+              </span>
+              <span className="habitDots">
+                {dates.map((d) => (
+                  <i
+                    key={d}
+                    title={longDay(d) + " · " + (totals.get(d) || 0)}
+                    style={{
+                      background: totals.has(d)
+                        ? "rgba(102,64,156," +
+                          (0.3 + (0.7 * totals.get(d)) / (rows.length || habits.length)) +
+                          ")"
+                        : "#eeeaf4",
+                    }}
+                  />
+                ))}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 function MiniMonth({ value, choose, weekStart, items, today, display, prev, year = false }) {
   const list = cells(display, weekStart);
   const label = year ? fmt(display, { month: "long" }) : monthName(display);
@@ -643,6 +703,17 @@ export default function Home() {
               {title}
             </button>
           ))}
+        </div>
+        <div className="actions lifeLinks">
+          <Link className="soft" href="/meals">
+            Meal planner
+          </Link>
+          <button className="soft" onClick={() => go("Study")}>
+            Plan study time
+          </button>
+          <button className="soft" onClick={() => go("Notion")}>
+            Import from Notion
+          </button>
         </div>
         <div className="dashGrid">
           <section className="card schedule">
@@ -1074,39 +1145,42 @@ export default function Home() {
               <Chevrons unit="habit week" move={(n) => pick(add(date, n * 7))} />
             </div>
             {habits.length ? (
-              habits.map((h) => (
-                <div className="habitRow" key={h.id}>
-                  <button className="textBtn" onClick={() => edit("Habit", h)}>
-                    {h.title} {ic(Pencil, 15)}
-                  </button>
-                  <div className="habitWeek">
-                    {week.map((d) => (
-                      <button
-                        key={d}
-                        aria-label={h.title + " " + longDay(d)}
-                        aria-pressed={h.dates.includes(d)}
-                        onClick={() =>
-                          save(
-                            {
-                              habits: place(habits, {
-                                ...h,
-                                dates: h.dates.includes(d)
-                                  ? h.dates.filter((v) => v !== d)
-                                  : [...h.dates, d],
-                              }),
-                            },
-                            "",
-                            false
-                          )
-                        }
-                      >
-                        <span>{fmt(d, { weekday: "short" })}</span>
-                        <b>{h.dates.includes(d) ? ic(Check, 17) : day(d).getDate()}</b>
-                      </button>
-                    ))}
+              <>
+                <HabitYear habits={habits} year={year} pick={pick} />
+                {habits.map((h) => (
+                  <div className="habitRow" key={h.id}>
+                    <button className="textBtn" onClick={() => edit("Habit", h)}>
+                      {h.title} {ic(Pencil, 15)}
+                    </button>
+                    <div className="habitWeek">
+                      {week.map((d) => (
+                        <button
+                          key={d}
+                          aria-label={h.title + " " + longDay(d)}
+                          aria-pressed={h.dates.includes(d)}
+                          onClick={() =>
+                            save(
+                              {
+                                habits: place(habits, {
+                                  ...h,
+                                  dates: h.dates.includes(d)
+                                    ? h.dates.filter((v) => v !== d)
+                                    : [...h.dates, d],
+                                }),
+                              },
+                              "",
+                              false
+                            )
+                          }
+                        >
+                          <span>{fmt(d, { weekday: "short" })}</span>
+                          <b>{h.dates.includes(d) ? ic(Check, 17) : day(d).getDate()}</b>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </>
             ) : (
               <p className="padTop">Add a habit to start checking off days.</p>
             )}
@@ -1346,7 +1420,11 @@ export default function Home() {
             )}
             {academic && (
               <div className="schoolNav">
-                <Tabs opts={["Assignments", "Courses", "Syllabi", "Study", "Notion"]} value={page} onChange={(view) => go(view)} />
+                <Tabs
+                  opts={["Assignments", "Courses", "Syllabi", "Study", "Notion"]}
+                  value={page}
+                  onChange={(view) => go(view)}
+                />
               </div>
             )}
             {page === "Dashboard" ? (
