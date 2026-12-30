@@ -336,6 +336,18 @@
 }
 
 /* Keep the public page immediately readable without a JS animation runtime. */
+/* Avoid laying out the lower cards and footer until they approach the viewport. */
+.home-landing #features,
+.home-landing #download,
+.home-landing footer {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 300px;
+}
+.home-landing footer { contain-intrinsic-block-size: auto 125px; }
+@media (max-width: 639px) {
+  .home-landing #features { contain-intrinsic-block-size: auto 630px; }
+  .home-landing #download { contain-intrinsic-block-size: auto 420px; }
+}
 .home-landing a:focus-visible {
   outline: 3px solid #67459b;
   outline-offset: 4px;

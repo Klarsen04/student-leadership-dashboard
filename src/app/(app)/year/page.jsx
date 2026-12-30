@@ -8,7 +8,9 @@ import { CLASSES, scheduleItems, validDay } from "@/lib/schedule";
 import { classOccurrences } from "@/components/calendar/engines/classEvents";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
+import { draftKey, draftSource, snapshot, readDraft } from "@/lib/year/drafts";
 import {
   CalendarDays,
   ListChecks,
@@ -1122,7 +1124,7 @@ export default function Home() {
     }
     if (type === "Syllabus")
       changes.items = data.items.map((i) => (i.file === x.id ? { ...i, file: "" } : i));
-    await save(changes, "Removed from planner");
+    return save(changes, "Removed from planner");
   }
   function modalContents() {
     if (!modal) return null;
@@ -1277,9 +1279,17 @@ export default function Home() {
         </div>
       </header>
       <nav aria-label="Planner sections" className="yrNav">
-        <select aria-label="Planner section" className="mobileSections"
-          value={academic ? "Assignments" : page} onChange={e => go(e.target.value)}>
-          {tabOptions.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+        <select
+          aria-label="Planner section"
+          className="mobileSections"
+          value={academic ? "Assignments" : page}
+          onChange={(e) => go(e.target.value)}
+        >
+          {tabOptions.map(([v, n]) => (
+            <option key={v} value={v}>
+              {n}
+            </option>
+          ))}
         </select>
         {tabOptions.map(([v, n]) => (
           <button
@@ -1389,16 +1399,92 @@ export default function Home() {
   );
 }
 
-function Editor({ schedule, modal, data, save, close, edit, remove, date, today, busy }) {
+// The signed-in shell mounts the editor only after it resolves the owner.
+// Remount on discard so even uncontrolled date, time and text fields reset.
+function Editor(props) {
+  const { data: session } = useSession();
+  const { x, type } = props.modal;
+  const key = draftKey(session?.user?.id, type, x.id);
+  const [generation, reset] = useState(0);
+  return (
+    <EditorFields key={generation} {...props} storageKey={key} reset={() => reset((n) => n + 1)} />
+  );
+}
+
+function EditorFields({
+  schedule,
+  modal,
+  data,
+  save,
+  close,
+  edit,
+  remove,
+  date,
+  today,
+  busy,
+  storageKey,
+  reset,
+}) {
   const { x, type, entry } = modal;
+  const [initial] = useState(() => {
+    if (!storageKey) return null;
+    try {
+      return readDraft(localStorage, storageKey);
+    } catch {
+      return null;
+    }
+  });
+  const [draft, setDraft] = useState(initial);
+  const [storageError, setStorageError] = useState(false);
+  const [dirty, setDirty] = useState(0);
+  const lastWrite = useRef(0);
+  const formRef = useRef(null);
+  const values = draft?.values ?? {};
+  const [repeat, setRepeat] = useState(values.repeat || ""),
+    [days, setDays] = useState(initial?.days ?? [day(date).getDay()]);
+  const [start, setStart] = useState(values.date ?? (x.date || date)),
+    [course, setCourse] = useState(values.course ?? (x.course || modal.course || ""));
+  const conflicting = initial && initial.source !== draftSource(x);
+  const [reviewed, setReviewed] = useState(false);
+  function changed() {
+    if (storageKey) setDirty((n) => n + 1);
+  }
+  // Capture after React commits conditional fields (new course and repeat).
+  // A synchronous small write survives an immediate close, reload or Back.
+  useLayoutEffect(() => {
+    if (!storageKey || dirty === lastWrite.current || !formRef.current) return;
+    lastWrite.current = dirty;
+    const next = snapshot(new FormData(formRef.current), days, initial?.source ?? draftSource(x));
+    setDraft(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }, [dirty, storageKey, days, initial, x]);
+
+  function clearDraft() {
+    if (!storageKey) return true;
+    try {
+      const current = readDraft(localStorage, storageKey);
+      // Do not clear a newer draft written in another tab.
+      if (current && current.saved !== draft?.saved) return false;
+      localStorage.removeItem(storageKey);
+      return true;
+    } catch {
+      setStorageError(true);
+      return false;
+    }
+  }
+  async function deleteItem(whole = false) {
+    if (await remove(type, x, whole)) clearDraft();
+  }
+
   const { items, courses, notes, files, habits, goals } = data;
   const isItem = kinds.includes(type),
     task = ["Assignment", "Task"].includes(type),
     school = ["Assignment", "Class", "Syllabus"].includes(type);
-  const [repeat, setRepeat] = useState(""),
-    [days, setDays] = useState([day(date).getDay()]);
-  const [start, setStart] = useState(x.date || date),
-    [course, setCourse] = useState(x.course || modal.course || "");
   const [file, setFile] = useState(null),
     [reading, setReading] = useState(false),
     [found, setFound] = useState([]),
@@ -1442,6 +1528,10 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
     e.preventDefault();
     warn("");
     if (busy || reading) return;
+    if (conflicting && !reviewed)
+      return warn("Review the newer saved version before applying this draft.");
+    if (school && course && course !== "new" && !courses.some((c) => c.id === course))
+      return warn("Choose an available course or select Unassigned.");
     const f = new FormData(e.currentTarget);
     const str = (k) => String(f.get(k) || "").trim();
     const title = str("title"),
@@ -1481,13 +1571,15 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
         return warn("Use a link starting with https:// or http://.");
       const batch = series(item, repeat, str("stop"), days);
       if (!batch.length) return warn("Choose at least one matching day.");
-      return save(
+      const saved = await save(
         {
           items: repeat ? [...batch, ...items] : place(items, item),
           courses: newCourse ? [newCourse, ...courses] : courses,
         },
         repeat ? batch.length + " plans added" : "Plan saved"
       );
+      if (saved) clearDraft();
+      return saved;
     }
     if (type === "Course")
       return save(
@@ -1613,13 +1705,13 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
                     { goals: place(goals, { ...x, entries: without(x.entries, entry) }) },
                     "Entry deleted"
                   )
-                : remove(type, x)
+                : deleteItem()
             }
           >
             {x.series ? "Delete this one" : "Delete"}
           </button>
           {x.series && (
-            <button className="danger" disabled={busy} onClick={() => remove(type, x, true)}>
+            <button className="danger" disabled={busy} onClick={() => deleteItem(true)}>
               Delete series
             </button>
           )}
@@ -1627,7 +1719,50 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
       </div>
     );
   return (
-    <form className="form" onSubmit={submit}>
+    <form className="form" onSubmit={submit} ref={formRef} onChange={changed}>
+      {storageKey && (
+        <div className="draftNote">
+          <span role="status">
+            {storageError
+              ? "Draft could not be saved. Keep this form open."
+              : dirty
+                ? "Draft saved on this device"
+                : draft
+                  ? "Draft restored on this device"
+                  : "Drafts autosave on this device for 7 days."}
+          </span>
+          {draft && (
+            <button
+              type="button"
+              className="textBtn"
+              disabled={busy}
+              onClick={() => {
+                if (clearDraft()) reset();
+                else
+                  warn("Could not clear this draft. Reopen the form to check for newer changes.");
+              }}
+            >
+              Discard draft
+            </button>
+          )}
+        </div>
+      )}
+      {conflicting && (
+        <div className="formError">
+          <p>
+            The saved plan changed after this draft was started. Discard the draft to see the
+            current plan.
+          </p>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={reviewed}
+              onChange={(e) => setReviewed(e.target.checked)}
+            />
+            Replace the saved version with my draft
+          </label>
+        </div>
+      )}
       {needTitle && (
         <Field
           label={
@@ -1643,7 +1778,7 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
           autoFocus
           required
           maxLength={200}
-          defaultValue={x.title || ""}
+          defaultValue={values.title ?? x.title ?? ""}
           placeholder={
             type === "Habit"
               ? "Read for 20 minutes"
@@ -1657,8 +1792,13 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
       )}
       {school && (
         <Field label="Course">
-          <select value={course} onChange={(e) => setCourse(e.target.value)}>
+          <select name="course" value={course} onChange={(e) => setCourse(e.target.value)}>
             <option value="">Unassigned</option>
+            {course && course !== "new" && !courses.some((c) => c.id === course) && (
+              <option value={course} disabled>
+                Choose another course
+              </option>
+            )}
             {courseOptions(courses)}
             <option value="new">+ Create course</option>
           </select>
@@ -1666,8 +1806,19 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
       )}
       {course === "new" && (
         <div className="pair">
-          <Field label="Course name" required name="newCourse" maxLength={120} />
-          <Field label="Term" name="term" defaultValue="Spring 2027" maxLength={60} />
+          <Field
+            label="Course name"
+            required
+            name="newCourse"
+            defaultValue={values.newCourse}
+            maxLength={120}
+          />
+          <Field
+            label="Term"
+            name="term"
+            defaultValue={values.term ?? "Spring 2027"}
+            maxLength={60}
+          />
         </div>
       )}
       {type === "Course" && (
@@ -1696,7 +1847,7 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
       )}
       {type === "RA duty" && (
         <Field label="Duty type">
-          <select name="tag" defaultValue={x.tag || "Duty shift"}>
+          <select name="tag" defaultValue={values.tag ?? (x.tag || "Duty shift")}>
             {[
               "Duty shift",
               "Rounds",
@@ -1730,7 +1881,9 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
               type="time"
               name="time"
               required={!task}
-              defaultValue={x.time || (task ? "23:59" : type === "RA duty" ? "17:00" : "09:00")}
+              defaultValue={
+                values.time ?? (x.time || (task ? "23:59" : type === "RA duty" ? "17:00" : "09:00"))
+              }
             />
           </div>
           {!task ? (
@@ -1740,20 +1893,20 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
                 type="date"
                 name="until"
                 min={start}
-                defaultValue={x.until}
+                defaultValue={values.until ?? x.until}
               />
               <Field
                 label="End time"
                 name="end"
                 type="time"
                 required
-                defaultValue={x.end || (type === "RA duty" ? "22:00" : "10:00")}
+                defaultValue={values.end ?? (x.end || (type === "RA duty" ? "22:00" : "10:00"))}
               />
             </div>
           ) : (
             <>
               <Field label="Priority">
-                <select name="priority" defaultValue={x.priority || "Medium"}>
+                <select name="priority" defaultValue={values.priority ?? (x.priority || "Medium")}>
                   {["Low", "Medium", "High", "Urgent"].map((p) => (
                     <option key={p}>{p}</option>
                   ))}
@@ -1763,7 +1916,7 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
                 label="Canvas or reference link"
                 name="link"
                 type="url"
-                defaultValue={x.link}
+                defaultValue={values.link ?? x.link}
                 maxLength={1000}
                 placeholder="https://…"
               />
@@ -1783,7 +1936,7 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
             <>
               <div className="pair">
                 <Field label="Repeat">
-                  <select value={repeat} onChange={(e) => setRepeat(e.target.value)}>
+                  <select name="repeat" value={repeat} onChange={(e) => setRepeat(e.target.value)}>
                     <option value="">Doesn’t repeat</option>
                     <option>Daily</option>
                     <option>Weekly</option>
@@ -1798,7 +1951,7 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
                     min={start}
                     max={add(start, 365)}
                     required
-                    defaultValue={add(start, 28)}
+                    defaultValue={values.stop ?? add(start, 28)}
                   />
                 )}
               </div>
@@ -1810,9 +1963,10 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
                       key={d}
                       title={d}
                       aria-pressed={days.includes(i)}
-                      onClick={() =>
-                        setDays(days.includes(i) ? days.filter((v) => v !== i) : [...days, i])
-                      }
+                      onClick={() => {
+                        setDays(days.includes(i) ? days.filter((v) => v !== i) : [...days, i]);
+                        changed();
+                      }}
                     >
                       {d.slice(0, 2)}
                     </button>
@@ -1823,7 +1977,7 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
           )}
           {x.id && (
             <label className="inline">
-              <input type="checkbox" name="done" defaultChecked={x.done} />
+              <input type="checkbox" name="done" defaultChecked={draft?.done ?? x.done} />
               Completed
             </label>
           )}
@@ -1891,7 +2045,7 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
           <textarea
             name="detail"
             rows={type === "Note" ? 7 : 3}
-            defaultValue={x.detail || ""}
+            defaultValue={values.detail ?? x.detail ?? ""}
             maxLength={2000}
             placeholder={
               type === "Assignment"
@@ -2039,8 +2193,8 @@ function Editor({ schedule, modal, data, save, close, edit, remove, date, today,
         {canDelete && (
           <IButton label="Delete" className="delete" icon={Trash2} onClick={() => ask(true)} />
         )}
-        <button type="button" className="soft" onClick={close}>
-          Cancel
+        <button type="button" className="soft" onClick={close} disabled={busy}>
+          {draft && !storageError ? "Close" : "Cancel"}
         </button>
         <button className="primary" disabled={busy || reading} type="submit">
           {busy

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   ArrowDown,
   ArrowRight,
@@ -13,6 +12,11 @@ import {
 import { SeedMascot } from "@/components/reflections/PeaceDecor";
 import { SunDoodle, CloudDoodle } from "@/components/home/HomeDecor";
 import { Tour } from "@/components/home/Tour";
+
+export const metadata = {
+  title: "Leadora | Student Leadership OS",
+  description: "Organize classes, assignments, RA duties and goals in Leadora. Plan your week, track deadlines and sync your calendar across devices.",
+};
 
 const features = [
   {
@@ -59,30 +63,27 @@ export default function HomePage() {
           </span>
         </div>
         <nav aria-label="Account" className="flex items-center gap-2 md:gap-3">
-          <Link
-            prefetch={false}
+          <a
             href="/download"
             className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full text-sm font-semibold text-black/70 hover:text-black hover:bg-black/[0.04] transition-colors"
             style={MARKER}
           >
             <Download className="w-4 h-4" /> Download
-          </Link>
-          <Link
-            prefetch={false}
+          </a>
+          <a
             href="/login"
             className="inline-flex items-center min-h-[44px] px-4 rounded-full text-sm font-semibold text-black/70 hover:text-black hover:bg-black/[0.04] transition-colors"
             style={MARKER}
           >
             Sign In
-          </Link>
+          </a>
 
-          <Link
-            prefetch={false}
+          <a
             href="/login"
             className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-full text-sm font-semibold text-black shadow-md transition-[filter] hover:brightness-105 bg-[#FFB400]"
           >
             Get Started <ArrowRight className="w-4 h-4" />
-          </Link>
+          </a>
         </nav>
       </header>
 
@@ -115,13 +116,12 @@ export default function HomePage() {
               pick up where you left off.
             </p>
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Link
-                prefetch={false}
+              <a
                 href="/login"
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] px-8 py-3 rounded-full text-black font-semibold shadow-md transition-[filter] hover:brightness-105 bg-[#7FB800]"
               >
                 Get Started <ArrowRight className="w-5 h-5" />
-              </Link>
+              </a>
             </div>
           </div>
 
@@ -143,8 +143,7 @@ export default function HomePage() {
           </h2>
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-5">
             {features.map(({ name, href, Icon, color, detail }) => (
-              <Link
-                prefetch={false}
+              <a
                 key={href}
                 href={href}
                 className="group flex gap-4 p-5 sm:p-6 rounded-3xl bg-white border border-black/10 shadow-sm hover:border-black/25"
@@ -161,7 +160,7 @@ export default function HomePage() {
                   </h3>
                   <p className="mt-1 text-black/70">{detail}</p>
                 </div>
-              </Link>
+              </a>
             ))}
           </div>
         </section>
@@ -184,13 +183,12 @@ export default function HomePage() {
                 a real impact on campus.
               </p>
 
-              <Link
-                prefetch={false}
+              <a
                 href="/login"
                 className="mt-7 inline-flex items-center justify-center gap-2 min-h-[44px] px-8 py-3 rounded-full text-black font-semibold shadow-md transition-[filter] hover:brightness-105 bg-[#FFB400]"
               >
                 Get Started — it&apos;s free <ArrowRight className="w-5 h-5" />
-              </Link>
+              </a>
             </div>
           </div>
         </section>
@@ -214,13 +212,12 @@ export default function HomePage() {
                   download, works on iPhone &amp; Android.
                 </p>
 
-                <Link
-                  prefetch={false}
+                <a
                   href="/download"
                   className="mt-6 inline-flex items-center justify-center gap-2 min-h-[44px] px-7 py-3 rounded-full text-black font-semibold shadow-md transition-[filter] hover:brightness-105 bg-[#5BC0EB]"
                 >
                   <Download className="w-5 h-5" /> Get the app
-                </Link>
+                </a>
               </div>
             </div>
           </div>
@@ -234,27 +231,24 @@ export default function HomePage() {
             <span className="text-sm text-black/60">&copy; 2026 Leadership OS</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-            <Link
-              prefetch={false}
+            <a
               href="/download"
               className="text-sm text-black/60 hover:text-black transition-colors"
             >
               Download app
-            </Link>
-            <Link
-              prefetch={false}
+            </a>
+            <a
               href="/privacy"
               className="text-sm text-black/60 hover:text-black transition-colors"
             >
               Privacy
-            </Link>
-            <Link
-              prefetch={false}
+            </a>
+            <a
               href="/terms"
               className="text-sm text-black/60 hover:text-black transition-colors"
             >
               Terms
-            </Link>
+            </a>
             <a
               href="mailto:studentleadershipdashboard@gmail.com"
               className="inline-flex items-center gap-1 text-sm text-black/60 hover:text-black transition-colors"

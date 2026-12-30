@@ -882,6 +882,22 @@ main:has(.yr) {
     border-radius: 9px;
     font-size: 0.85rem;
   }
+  & .draftNote {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    justify-content: space-between;
+    align-items: center;
+    border-radius: 12px;
+    background: #f4effc;
+    padding: 8px 12px;
+    color: #604384;
+    font-size: 0.84rem;
+  }
+  & .draftNote button {
+    min-height: 36px;
+    text-decoration: underline;
+  }
   & .foot {
     border-top: 1px solid var(--rule);
     padding-top: 16px;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useScheduleRefresh } from "@/lib/useScheduleRefresh";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { Calendar, CheckSquare, Target, BookOpen, TrendingUp, Flame, Zap, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { useTimeBudget } from "@/lib/useTimeBudget";
@@ -12,7 +12,6 @@ import { Stagger, StaggerItem, Pop } from "@/components/home/motion-kit";
 import { motion, useReducedMotion } from "motion/react";
 import { Reveal } from "@/components/home/Reveal";
 import { ApppagesBar } from "@/components/home/apppages-helpers";
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
 const MARKER = { fontFamily: "var(--font-fredoka), ui-rounded, system-ui, sans-serif" } as const;
 const CREAM = "#FFFAF5";
@@ -47,18 +46,31 @@ export default function AnalyticsPage() {
   const { calendars } = useCalendars();
   const reduce = useReducedMotion();
 
-  const refresh = () => {
-    Promise.all([
-      fetch(`/api/analytics?period=week&tz=${new Date().getTimezoneOffset()}`).then((r) => r.ok ? r.json() : null),
-      fetch(`/api/analytics?period=month&tz=${new Date().getTimezoneOffset()}`).then((r) => r.ok ? r.json() : null),
-    ]).then(([weekData, monthData]) => {
-      if (weekData) {
-        setData({ ...weekData, daily: monthData?.daily || [] });
-      }
-      setLoading(false);
-    }).catch(() => setLoading(false));
-  };
-  useEffect(refresh, []);
+  const pendingRequest = useRef<AbortController | null>(null);
+  const [failed, setFailed] = useState(false);
+  const refresh = useCallback(async () => {
+    pendingRequest.current?.abort();
+    const controller = new AbortController();
+    pendingRequest.current = controller;
+    try {
+      const res = await fetch("/api/analytics?period=overview&tz=" + new Date().getTimezoneOffset(), {
+        signal: controller.signal, cache: "no-store",
+      });
+      if (!res.ok) throw new Error();
+      const next = await res.json();
+      if (controller.signal.aborted) return;
+      setData(next);
+      setFailed(false);
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+    return () => pendingRequest.current?.abort();
+  }, [refresh]);
   useScheduleRefresh(refresh);
   if(!loading && !data) return <div role="alert">Analytics could not load. <button className="underline" onClick={refresh}>Retry</button></div>;
 
@@ -117,6 +129,7 @@ export default function AnalyticsPage() {
           </motion.div>
         </div>
 
+        {failed && <p role="status">Showing the last saved overview. <button type="button" className="underline" onClick={refresh}>Retry</button></p>}
         {/* Streaks & Key Metrics */}
         <Stagger className="grid grid-cols-2 md:grid-cols-4 gap-4" gap={0.08}>
           <StaggerItem>
@@ -387,16 +400,25 @@ function ProductivityChart({ daily, completed, pending }: { daily: DailyEntry[];
   const lastWeek = daily.slice(-14, -7).reduce((sum, d) => sum + d.tasksCompleted, 0);
   const trending = thisWeek >= lastWeek;
 
-  const chartData = daily.map((d) => ({
-    date: format(new Date(d.date), "MMM d"),
-    tasksCompleted: d.tasksCompleted,
-  }));
-
+  // Plot 30 samples directly. A native range control lets touch and keyboard
+  // users inspect any day without a chart runtime or a resize observer.
+  const [index, setIndex] = useState(daily.length - 1);
+  const last = daily.length - 1;
+  const selected = Math.min(index, last);
+  const top = Math.max(2, ...daily.map(d => d.tasksCompleted));
+  const x = (i: number) => i * 100 / Math.max(1, last);
+  const y = (i: number) => 100 - daily[i].tasksCompleted * 100 / top;
+  const line = daily.map((_, i) => x(i) + "," + y(i)).join(" ");
+  // A calendar day is already local. Parsing it as midnight UTC moves it
+  // to the day before in negative UTC offsets.
+  const label = (i: number) => format(new Date(daily[i].date + "T12:00"), "MMM d");
+  const count = daily[selected].tasksCompleted;
+  const reading = label(selected) + " · " + count + (count === 1 ? " task" : " tasks") + " completed";
   return (
     <PodCard>
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center gap-2 justify-between mb-4">
         <h2 className="flex items-center gap-2 text-lg font-bold" style={MARKER}>
-          <div className="w-8 h-8 rounded-2xl bg-gradient-to-br from-[#FFB400] to-[#7FB800] flex items-center justify-center shadow-sm">
+          <div className="shrink-0 w-8 h-8 rounded-2xl bg-gradient-to-br from-[#FFB400] to-[#7FB800] flex items-center justify-center shadow-sm">
             <TrendingUp className="w-4 h-4 text-white" />
           </div>
           Task Completions (30 Days)
@@ -413,50 +435,40 @@ function ProductivityChart({ daily, completed, pending }: { daily: DailyEntry[];
           )}
         </div>
       </div>
-      <div className="h-64">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
-            <defs>
-              <linearGradient id="taskGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#FFB400" stopOpacity={0.5} />
-                <stop offset="95%" stopColor="#7FB800" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <XAxis
-              dataKey="date"
-              tick={{ fill: 'rgba(0,0,0,0.4)', fontSize: 11 }}
-              stroke="rgba(0,0,0,0.1)"
-              tickLine={false}
-              axisLine={false}
-              interval={4}
-            />
-            <YAxis
-              tick={{ fill: 'rgba(0,0,0,0.4)', fontSize: 11 }}
-              stroke="rgba(0,0,0,0.1)"
-              tickLine={false}
-              axisLine={false}
-              allowDecimals={false}
-            />
-            <Tooltip
-              contentStyle={{
-                background: '#ffffff',
-                border: '1px solid rgba(0,0,0,0.08)',
-                borderRadius: '12px',
-                color: '#1a1a1a',
-                boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-              }}
-              labelStyle={{ color: 'rgba(0,0,0,0.5)' }}
-            />
-            <Area
-              type="monotone"
-              dataKey="tasksCompleted"
-              stroke="#FFB400"
-              strokeWidth={2.5}
-              fill="url(#taskGradient)"
-              name="Tasks Completed"
-            />
-          </AreaChart>
-        </ResponsiveContainer>
+      <p className="text-sm font-semibold text-[#496b06] tabular-nums mb-4">{reading}</p>
+      <div className="relative h-40 ml-9 mr-2">
+        {[0, Math.floor(top / 2), top].map(tick => (
+          <div key={tick} className="absolute w-full border-t border-black/10" style={{ bottom: tick * 100 / top + "%" }}>
+            <span className="absolute right-full pr-2 -translate-y-1/2 text-xs text-black/60">{tick}</span>
+          </div>
+        ))}
+        <svg aria-hidden="true" className="absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="completion-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop stopColor="#FFB400" stopOpacity=".48" />
+              <stop offset="1" stopColor="#7FB800" stopOpacity=".06" />
+            </linearGradient>
+          </defs>
+          <polygon points={"0,100 " + line + " 100,100"} fill="url(#completion-fill)" />
+          <polyline points={line} fill="none" stroke="#d58a00" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <div aria-hidden="true" className="absolute h-full border-l border-dashed border-black/30" style={{left: x(selected) + "%"}}>
+          <span className="absolute size-3 -translate-x-1/2 -translate-y-1/2 bg-[#527d00] rounded-full ring-2 ring-white" style={{top: y(selected) + "%"}} />
+        </div>
+        <input
+          type="range" min={0} max={last} value={selected} aria-label="Task completions by day" aria-valuetext={reading}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-crosshair peer"
+          onChange={e => setIndex(Number(e.target.value))}
+          onPointerMove={e => {
+            if (e.pointerType !== "mouse" || e.buttons) return;
+            const box = e.currentTarget.getBoundingClientRect();
+            setIndex(Math.min(last, Math.max(0, Math.round((e.clientX - box.left) * last / box.width))));
+          }}
+        />
+        <span className="pointer-events-none absolute inset-0 peer-focus-visible:outline-2 outline-violet-700 outline-offset-4" />
+      </div>
+      <div className="flex justify-between ml-6 mt-3 text-xs text-black/60">
+        <span>{label(0)}</span><span>{label(Math.floor(last / 2))}</span><span>{label(last)}</span>
       </div>
     </PodCard>
   );

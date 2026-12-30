@@ -23,6 +23,40 @@ export async function GET(req: NextRequest) {
   }
   if (role) where.role = role;
 
+  // The schedule needs neither interactions nor full task documents. On narrow
+  // screens the desktop sidebar is absent, so only fetch unscheduled and
+  // nearby open tasks. Pad the window to include date-only UTC midnight markers.
+  const schedule = searchParams.get("schedule");
+  if (start && end && (schedule === "compact" || schedule === "full")) {
+    const from = +new Date(start);
+    const to = +new Date(end);
+    if (!(from < to)) return NextResponse.json({ error: "Invalid range" }, { status: 400 });
+    const [events, tasks] = await Promise.all([
+      prisma.event.findMany({
+        where: { ...where, startTime: { lt: new Date(to) }, endTime: { gt: new Date(from) } },
+        select: {
+          id: true, title: true, startTime: true, endTime: true, category: true,
+          role: true, location: true, description: true, isLed: true, actualMinutes: true,
+        },
+        orderBy: { startTime: "asc" },
+      }),
+      prisma.task.findMany({
+        where: {
+          userId: session.user.id,
+          ...(schedule === "compact" ? {
+            status: { not: "done" },
+            OR: [{ dueDate: null }, { dueDate: { gte: new Date(from - 86400000), lt: new Date(to + 86400000) } }],
+          } : {}),
+        },
+        select: { id: true, title: true, priority: true, dueDate: true, status: true, description: true, role: true },
+        orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+      }),
+    ]);
+    const rank: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
+    tasks.sort((a, b) => (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9));
+    return NextResponse.json({ events, tasks });
+  }
+
   const events = await prisma.event.findMany({
     where,
     include: { interactions: true },
