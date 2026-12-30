@@ -1,8 +1,8 @@
 # 2027 Planner
 
-Sign in and choose **2027 Planner** from the sidebar. On a phone, open **More** first. The planner is at `/year`. Your handwritten notebooks stay at `/planner`.
+Sign in and choose **2027 Planner** from the sidebar. On a phone, tap **2027** in the bottom bar. The planner is at `/year`. Choose **Notebooks** at `/planner` for handwriting, PDF annotation and drawing. On a phone this is under **More**.
 
-The year planner starts blank. It only shows items created there. Your existing tasks, events, classes and notebook pages stay in their original views.
+A new account starts blank. If you already use Leadora, dated tasks, events and recurring classes appear in the planner for the year you select. You do not need to enter them again. Handwriting stays in Notebooks.
 
 ## Plan a semester
 
@@ -25,9 +25,16 @@ The date reader handles U.S. month/day dates, English month names and year-month
 
 ## How records stay connected
 
-Assignments and tasks appear in **Tasks**. Open deadlines also appear on the existing **Calendar**. Classes, events and duty shifts create calendar events. Edits to linked tasks and events appear when the year planner reloads. Removing a due date in Tasks takes the item off the year planner. Deleting a linked plan removes the corresponding task or event. Deleting a syllabus keeps imported assignments.
+Sign into the same Leadora account on each device. Online, an open schedule checks for changes every 30 seconds while visible. Returning to the tab or reconnecting also triggers a check. Close an editor before checking for a change from another device. If you see a settings conflict, **Use saved** loads the account's copy and **Keep mine** sends the local version.
 
-Planner changes require a connection. If another device has updated a record, reload and review its latest version before trying the change again.
+- **Home** lists today’s classes and events, counts pending tasks including work in progress, and links directly to new tasks, assignments and syllabi.
+- **Calendar** has a date picker. **Tasks for …** opens that date’s board. **Open in planner** keeps the date when switching views. Select **Focus** to hide surrounding panels. The export menu uses the current date range and filters. **Copy date link** points to the same day and view in the recipient's own account.
+- **Tasks** searches across dates, including unscheduled work. Select a search result to edit it. A due time is optional. Date-only work stays on its selected date. Timed events and deadlines use the viewing device’s local time. A cleared due date takes a task off the calendar until it is scheduled again.
+- **2027 Planner → Calendar** links back to the selected day's schedule and task board. Select a task or meeting created elsewhere to open its original editor. A recurring class opens the class schedule for the whole series.
+- **Assignments** appear in Tasks. Complete an assignment once and it drops off Calendar’s open deadlines. Its course, notes and syllabus link stay in the planner. Deleting a linked plan deletes its task or event. Deleting a syllabus keeps the imported assignments.
+- **Subcalendars** follow the account. Removing one moves its events and classes to the default calendar, including dates outside the visible week. Individual event deletion is separate.
+
+Calendar and task changes require a connection. Daily board notes, calendars and class settings use an account-specific browser cache and retry unsent changes. Older browser-only notes without a recorded account remain in their original local storage. They are not automatically uploaded to whichever account signs in next. Previously synced records continue to load from the account.
 
 ## Development checks
 
@@ -36,6 +43,8 @@ The feature uses the existing NextAuth session and Prisma UserData, Task and Eve
 Run the date, recurrence, savings, export and pagination tests on Node 22.18 or newer.
 
 ```sh
-TZ=America/New_York node --test scripts/year-planner.test.mjs
+TZ=America/New_York node --test scripts/*.test.mjs
+npm run lint
+npx tsc --noEmit
 npm run build
 ```
