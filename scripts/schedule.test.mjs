@@ -107,3 +107,26 @@ test("shared calendar export includes single task, overnight event and class", (
   assert.ok(ics.includes("DTEND:20270211T070000"));
   assert.ok(ics.includes("DTSTART:20270315T103000"));
 });
+
+import { taskOccurrences } from "../src/lib/taskOccurrences.ts";
+
+test("weekly task generation starts after its due date, including across the spring clock change", () => {
+  const zone = "America/New_York";
+  const anchor = new Date("2027-03-07T15:00:00Z");
+  const rows = taskOccurrences("weekly", anchor, zone, new Date("2027-03-01T10:00:00Z"), 21);
+  assert.deepEqual(
+    rows.map((x) => x.dueDate.toISOString()),
+    ["2027-03-14T14:00:00.000Z", "2027-03-21T14:00:00.000Z"]
+  );
+  assert.equal(taskOccurrences("daily", anchor, zone, new Date("2026-12-29")).length, 0);
+  const untimed = taskOccurrences(
+    "biweekly",
+    new Date("2027-03-01"),
+    zone,
+    new Date("2027-03-14T16:00:00Z")
+  );
+  assert.deepEqual(
+    untimed.map((x) => x.dueDate.toISOString()),
+    ["2027-03-15T00:00:00.000Z"]
+  );
+});

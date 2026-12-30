@@ -44,11 +44,20 @@ interface Task {
 
 type ViewState = "shelf" | "tape-open" | "board";
 
+async function generateRepeats() {
+  const response = await fetch("/api/tasks/generate", {
+    method: "POST",
+    headers: { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" },
+  });
+  if (!response.ok) throw new Error("Could not create repeating tasks");
+}
+
 export default function TasksPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [selectedDay, setSelectedDay] = useState<number | null>(() => {
     const dayParam = searchParams.get("day");
     if (dayParam !== null) {
@@ -105,29 +114,38 @@ export default function TasksPage() {
   },[dateParam,editId,newTask,searchParams]);
 
   useEffect(()=>{
-    if(loading || (!editId && !newTask)) return;
+    if (loading || loadFailed || (!editId && !newTask)) return;
     const task=tasks.find(t=>t.id===editId);
     if(newTask) setShowFullAdd(true);
     else if(task) setEditTarget(task);
     else toast.info("This task is no longer available.");
     const d=task?.dueDate ? taskDay(task.dueDate) : validDay(dateParam)?dateParam:dayKey(new Date());
     showBoard(new Date(d+"T12:00"));
-  },[loading,editId,newTask,tasks,dateParam]);
+  },[loading,loadFailed,editId,newTask,tasks,dateParam]);
 
   const fetchTasks = useCallback(async () => {
-    const seq=++reads.current;
+    const seq = ++reads.current;
     try {
-      const result=await loadAllTasks();
-      if(seq===reads.current) setTasks(result);
+      const result = await loadAllTasks();
+      if (seq !== reads.current) return;
+      setTasks(result);
+      setLoadFailed(false);
     } catch {
+      if (seq !== reads.current) return;
+      setLoadFailed(true);
       toast.error("Failed to load tasks");
     } finally {
-      setLoading(false);
+      // An older request must not release the editor before its task is available.
+      if (seq === reads.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetch("/api/tasks/generate", { method: "POST" }).then(() => fetchTasks()).catch(() => fetchTasks());
+    let active = true;
+    generateRepeats()
+      .catch(() => { if (active) toast.error("Could not refresh repeating tasks."); })
+      .finally(() => { if (active) void fetchTasks(); });
+    return () => { active = false; };
   }, [fetchTasks]);
 
   useScheduleRefresh(()=>{if(!editTarget && !showFullAdd && !deleteTarget) fetchTasks()});
@@ -154,22 +172,30 @@ export default function TasksPage() {
   const selectedDateStr = format(selectedDate, "yyyy-MM-dd");
   const today = format(new Date(), "yyyy-MM-dd");
 
-  // Subtasks are shown nested under their parent card, never as standalone
-  // column cards, so every top-level filter skips tasks with a parentTaskId.
+  // A repeating deadline has its own card on the day it is due. Ordinary
+  // checklist items still belong under their parent, even on older boards.
+  const byId = new Map(tasks.map(t => [t.id, t]));
+  const nested = (t: Task) => {
+    if (!t.parentTaskId || t.id.startsWith("repeat-")) return false;
+    const parent = byId.get(t.parentTaskId);
+    if (!parent) return false;
+    return !(parent.recurrence && t.dueDate && parent.title === t.title &&
+      (!parent.dueDate || taskDay(parent.dueDate) !== taskDay(t.dueDate)));
+  };
   const subtasksByParent = tasks.reduce<Record<string, Task[]>>((m, t) => {
-    if (t.parentTaskId) (m[t.parentTaskId] ||= []).push(t);
+    if (t.parentTaskId && nested(t)) (m[t.parentTaskId] ||= []).push(t);
     return m;
   }, {});
 
   const overdueTasks = tasks.filter((t) => {
-    if (t.parentTaskId) return false;
+    if (nested(t)) return false;
     if (t.status === "done") return false;
     if (!t.dueDate) return false;
     return taskDay(t.dueDate) < today;
   });
 
   const dayTasks = tasks.filter((t) => {
-    if (t.parentTaskId) return false;
+    if (nested(t)) return false;
     if (!t.dueDate) return true;
     const taskDate = taskDay(t.dueDate);
     if (taskDate < today && t.status !== "done") return false;
@@ -268,6 +294,15 @@ export default function TasksPage() {
     setSelectedDay(null);
     router.replace("/tasks", { scroll: false });
   };
+
+  if (loadFailed && (!tasks.length || editId || newTask)) {
+    return (
+      <div role="alert" className="p-8 text-center space-y-3">
+        <p>Couldn’t load your tasks. Check your connection and try again.</p>
+        <Button onClick={() => void fetchTasks()}>Try again</Button>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -670,7 +705,7 @@ export default function TasksPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)} title="Delete task?" description={`"${deleteTarget?.title}" will be permanently deleted.`} onConfirm={deleteTask} />
+      <ConfirmDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)} title="Delete task?" description={`"${deleteTarget?.title}" and any subtasks${deleteTarget?.recurrence ? " and repeats" : ""} will be permanently deleted.`} onConfirm={deleteTask} />
     </div>
   );
 }
@@ -764,7 +799,7 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
             </div>
             <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               {!isDone && <button onClick={() => onStartFocus(task)} className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-black/5 transition-colors" title="Start focus"><Play className="w-3.5 h-3.5 text-black/50" /></button>}
-              <button onClick={() => onDelete(task)} className="w-7 h-7 flex items-center justify-center rounded-full bg-black/5 text-black/40 hover:bg-red-50 hover:text-red-500 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+              <button onClick={() => onDelete(task)} aria-label={`Delete ${task.title}`} className="w-7 h-7 flex items-center justify-center rounded-full bg-black/5 text-black/40 hover:bg-red-50 hover:text-red-500 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
           </div>
         </div>
@@ -781,11 +816,11 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
               const stDone = st.status === "done";
               return (
                 <div key={st.id} className="flex items-center gap-1.5 group/sub">
-                  <button onClick={() => onStatusChange(st, stDone ? "todo" : "done")} className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${stDone ? "border-transparent bg-green-500 text-white" : "border-black/25 hover:border-black/50"}`}>
+                  <button onClick={() => onStatusChange(st, stDone ? "todo" : "done")} aria-label={`${stDone ? "Reopen" : "Complete"} ${st.title}`} className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${stDone ? "border-transparent bg-green-500 text-white" : "border-black/25 hover:border-black/50"}`}>
                     {stDone && <Check className="w-2.5 h-2.5" />}
                   </button>
                   <span className={`text-xs flex-1 truncate ${stDone ? "line-through text-black/35" : "text-black/70"}`}>{st.title}</span>
-                  <button onClick={() => onDelete(st)} className="w-5 h-5 flex items-center justify-center rounded-full text-black/30 hover:text-red-500 opacity-0 group-hover/sub:opacity-100 transition-opacity"><Trash2 className="w-3 h-3" /></button>
+                  <button onClick={() => onDelete(st)} aria-label={`Delete ${st.title}`} className="w-5 h-5 flex items-center justify-center rounded-full text-black/30 hover:text-red-500 opacity-0 group-hover/sub:opacity-100 transition-opacity"><Trash2 className="w-3 h-3" /></button>
                 </div>
               );
             })}
@@ -812,6 +847,9 @@ function AddTaskForm({ onSaved, defaultDate, defaultTitle = "" }: { onSaved: (da
     try {
       const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, dueDate:taskInstant(form.dueDate,form.time), hours: form.hours ? parseFloat(form.hours) : null, recurrence: form.recurrence || null }) });
       if (!res.ok) throw new Error();
+      if (form.recurrence) {
+        await generateRepeats().catch(() => toast.error("Task saved. Reopen Tasks to retry its repeats."));
+      }
       toast.success("Task created"); onSaved(form.dueDate);
     } catch { toast.error("Failed to create task"); } finally { setSaving(false); }
   };
@@ -819,7 +857,7 @@ function AddTaskForm({ onSaved, defaultDate, defaultTitle = "" }: { onSaved: (da
     <form onSubmit={handleSubmit} className="space-y-4">
       <div><label className="text-sm font-medium">Title *</label><Input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="What needs to be done?" /></div>
       <div><label className="text-sm font-medium">Description</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional details..." className="w-full h-20 border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
-      <div><div className="flex items-center justify-between"><label className="text-sm font-medium">Due date</label>{form.dueDate && <button type="button" onClick={() => setForm({ ...form, dueDate: "" })} className="text-xs text-muted-foreground hover:text-foreground">Clear</button>}</div><Input type="date" aria-label="Due date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
+      <div><div className="flex items-center justify-between"><label className="text-sm font-medium">Due date</label>{form.dueDate && <button type="button" onClick={() => setForm({ ...form, dueDate: "" })} className="text-xs text-muted-foreground hover:text-foreground">Clear</button>}</div><Input type="date" required={!!form.recurrence} aria-label="Due date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
       {form.dueDate && <label className="text-sm font-medium">Due time (optional)<Input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label>}
       <div className="grid grid-cols-2 gap-3"><div><label className="text-sm font-medium">Priority</label><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label className="text-sm font-medium">Hours</label><Input type="number" step="0.5" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
       <div><label className="text-sm font-medium">Repeat</label><select value={form.recurrence} onChange={(e) => setForm({ ...form, recurrence: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background"><option value="">None</option><option value="daily">Daily</option><option value="weekdays">Weekdays</option><option value="weekly">Weekly</option><option value="biweekly">Biweekly</option><option value="monthly">Monthly</option></select></div>
