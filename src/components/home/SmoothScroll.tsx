@@ -22,10 +22,11 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
     gsap.ticker.add(update);
     gsap.ticker.lagSmoothing(0);
     const onScroll = () => ScrollTrigger.update();
-    lenisRef.current?.lenis?.on("scroll", onScroll);
+    const scroller = lenisRef.current?.lenis;
+    scroller?.on("scroll", onScroll);
     return () => {
       gsap.ticker.remove(update);
-      lenisRef.current?.lenis?.off("scroll", onScroll);
+      scroller?.off("scroll", onScroll);
     };
   }, [reduce]);
 

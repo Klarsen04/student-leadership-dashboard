@@ -106,16 +106,60 @@ async function records(db: Prisma.TransactionClient, userId: string, items: Docu
   });
   return new Map([...tasks, ...events].map((x) => [x.id, x] as const));
 }
-export async function GET() {
-  const userId = await owner();
+export async function GET(request: Request) {
+  const session = await getServerSession(authOptions);
+  const userId = session?.user?.id;
   if (!userId) return problem("Sign in first.", 401);
   const row = await prisma.userData.findUnique({ where: { userId_scope_key: where(userId) } });
   const doc = parse(row?.value);
-  const session = await getServerSession(authOptions);
-  if (!doc) return json({ revision: 0, data: { name: session?.user?.name || "" }, versions: {} });
-  const links = await records(prisma, userId, doc.data.items);
+  // Include the edges in every timezone. The client trims to its local year.
+  const requested = Number(new URL(request.url).searchParams.get("year"));
+  const year =
+    Number.isInteger(requested) && requested >= 1900 && requested <= 9998 ? requested : 2027;
+  const start = new Date(Date.UTC(year, 0, 0));
+  const end = new Date(Date.UTC(year + 1, 0, 2));
+  const ids = doc?.data.items.map((x) => x.id) || [];
+  const [tasks, events] = await Promise.all([
+    prisma.task.findMany({
+      where: { userId, OR: [{ id: { in: ids } }, { dueDate: { gte: start, lt: end } }] },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        dueDate: true,
+        status: true,
+        priority: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.event.findMany({
+      where: {
+        userId,
+        OR: [{ id: { in: ids } }, { startTime: { lt: end }, endTime: { gte: start } }],
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        startTime: true,
+        endTime: true,
+        role: true,
+        category: true,
+        location: true,
+        updatedAt: true,
+      },
+    }),
+  ]);
+  const owned = new Set(ids);
+  const links = new Map(
+    [...tasks, ...events].filter((r) => owned.has(r.id)).map((r) => [r.id, r] as const)
+  );
   return json({
-    ...doc,
+    ...(doc || { revision: 0, data: { name: session?.user?.name || "" } }),
+    schedule: {
+      tasks: tasks.filter((t) => !owned.has(t.id)),
+      events: events.filter((e) => !owned.has(e.id)),
+    },
     links: Object.fromEntries(links),
     versions: Object.fromEntries([...links].map(([k, r]) => [k, r.updatedAt.getTime()])),
   });

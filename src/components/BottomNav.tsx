@@ -6,43 +6,28 @@ import { signOut } from "next-auth/react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useMicro, SOFT_SPRING, SPRING } from "@/components/micro-motion";
-import {
-  LayoutDashboard,
-  CheckSquare,
-  BookOpen,
-  Menu,
-  Calendar,
-  BarChart3,
-  Settings,
-  LogOut,
-  NotebookPen,
-  CalendarRange,
-} from "lucide-react";
+import { Menu, LogOut } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
-
-const primaryNav = [
-  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
-  { href: "/tasks", label: "Tasks", icon: CheckSquare },
-  { href: "/reflections", label: "Reflect", icon: BookOpen },
-];
-
-const moreNav = [
-  { href: "/calendar", label: "Calendar", icon: Calendar },
-  { href: "/year", label: "2027 Planner", icon: CalendarRange },
-  { href: "/planner", label: "Planner", icon: NotebookPen },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
+import { primaryNav, moreNav } from "./navigation";
+import { NotificationBell } from "./Notifications";
 
 export function BottomNav() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const micro = useMicro();
+  useEffect(()=>setMoreOpen(false),[pathname]);
+  useEffect(()=>{
+    const close=(e: KeyboardEvent)=>{
+      if(e.key==="Escape" && !document.querySelector('[role="dialog"]')) setMoreOpen(false);
+    };
+    window.addEventListener("keydown",close);
+    return ()=>window.removeEventListener("keydown",close);
+  },[]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+      if (!document.querySelector('[role="dialog"]') && moreRef.current && !moreRef.current.contains(e.target as Node)) {
         setMoreOpen(false);
       }
     }
@@ -55,7 +40,7 @@ export function BottomNav() {
   const moreActive = moreNav.some((item) => pathname === item.href);
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-xl border-t border-border">
+    <nav aria-label="Mobile navigation" className="md:hidden pb-[env(safe-area-inset-bottom)] fixed bottom-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-xl border-t border-border">
       <div className="flex items-center justify-around px-2 h-16">
         {primaryNav.map((item) => {
           const Icon = item.icon;
@@ -68,7 +53,7 @@ export function BottomNav() {
               className="relative flex"
             >
               <Link
-                href={item.href}
+                href={item.href} aria-current={active?"page":undefined}
                 className={cn(
                   "relative flex flex-col items-center justify-center gap-0.5 min-w-[44px] min-h-[44px] px-2 py-1 rounded-xl transition-colors",
                   active ? "text-purple-500" : "text-muted-foreground active:text-foreground"
@@ -81,7 +66,7 @@ export function BottomNav() {
                 >
                   <Icon className="w-5 h-5" />
                 </motion.span>
-                <span className="text-[10px] leading-tight">{item.label}</span>
+                <span className="text-[10px] leading-tight">{item.href==="/year"?"2027":item.label}</span>
                 <AnimatePresence>
                   {active && (
                     <motion.span
@@ -100,7 +85,7 @@ export function BottomNav() {
 
         <div ref={moreRef} className="relative flex flex-col items-center">
           <motion.button
-            onClick={() => setMoreOpen(!moreOpen)}
+            aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}
             whileTap={micro.reduce ? undefined : { scale: 0.88 }}
             transition={SPRING}
             className={cn(
@@ -134,14 +119,14 @@ export function BottomNav() {
               initial={micro.reduce ? false : { opacity: 0, y: 8, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={SOFT_SPRING}
-              className="absolute bottom-full mb-2 right-0 w-48 py-2 rounded-xl bg-card/95 backdrop-blur-xl border border-border shadow-xl shadow-black/20 dark:shadow-black/40">
+              className="absolute bottom-full mb-2 right-0 w-48 max-h-[70dvh] overflow-y-auto py-2 rounded-xl bg-card/95 backdrop-blur-xl border border-border shadow-xl shadow-black/20 dark:shadow-black/40">
               {moreNav.map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href;
                 return (
                   <Link
                     key={item.href}
-                    href={item.href}
+                    href={item.href} aria-current={active?"page":undefined}
                     onClick={() => setMoreOpen(false)}
                     className={cn(
                       "flex items-center gap-3 px-4 py-3 text-sm transition-colors",
@@ -155,6 +140,7 @@ export function BottomNav() {
                   </Link>
                 );
               })}
+              <div className="px-3 flex items-center gap-1 text-sm"><NotificationBell /> Notifications</div>
               <div className="my-1 border-t border-border" />
               <button
                 onClick={() => {

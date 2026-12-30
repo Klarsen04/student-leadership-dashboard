@@ -59,6 +59,8 @@ export async function POST(req: NextRequest) {
   }
 
   const { data } = parsed;
+  if (!(new Date(data.endTime) > new Date(data.startTime)))
+    return NextResponse.json({error:"End must follow start"},{status:400});
   const event = await prisma.event.create({
     data: {
       title: data.title,
@@ -88,6 +90,13 @@ export async function PATCH(req: NextRequest) {
   if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
 
   const data: Record<string, unknown> = {};
+  if (fields.startTime !== undefined || fields.endTime !== undefined) {
+    const before=await prisma.event.findFirst({where:{id,userId:session.user.id}});
+    if(!before) return NextResponse.json({error:"Event unavailable"},{status:404});
+    if(!(new Date(fields.endTime ?? before.endTime)>new Date(fields.startTime ?? before.startTime)))
+      return NextResponse.json({error:"End must follow start"},{status:400});
+  }
+  if (fields.description !== undefined) data.description=fields.description || null;
   if (fields.title !== undefined) data.title = fields.title;
   if (fields.startTime !== undefined) data.startTime = new Date(fields.startTime);
   if (fields.endTime !== undefined) data.endTime = new Date(fields.endTime);

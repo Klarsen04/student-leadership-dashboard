@@ -14,9 +14,10 @@ const CREAM = "#FFFAF5";
 const GRASS = "#7FB800";
 
 const EXPORT_TYPES = [
-  { value: "all", label: "Everything" },
+  { value: "all", label: "All categories below" },
   { value: "events", label: "Calendar Events" },
   { value: "tasks", label: "Tasks" },
+  { value: "checkins",label:"Check-ins" },
   { value: "goals", label: "Goals" },
   { value: "reflections", label: "Reflections" },
 ];
@@ -24,7 +25,8 @@ const EXPORT_TYPES = [
 export default function SettingsPage() {
   const { data: session } = useSession();
   const { config: semesterConfig, updateSemester } = useSemester();
-  const [semForm, setSemForm] = useState(semesterConfig);
+  const [draft, setSemForm]=useState<typeof semesterConfig|null>(null);
+  const semForm=draft ?? semesterConfig;
   const [exportType, setExportType] = useState("all");
   const [exporting, setExporting] = useState(false);
 
@@ -32,7 +34,7 @@ export default function SettingsPage() {
     setExporting(true);
     try {
       const res = await fetch(`/api/export?type=${exportType}&format=${format}`);
-      if (!res.ok) return;
+      if (!res.ok) throw Error();
 
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -43,7 +45,7 @@ export default function SettingsPage() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-    } finally {
+    } catch {toast.error("Could not export your data. Please try again.")} finally {
       setExporting(false);
     }
   };
@@ -83,7 +85,7 @@ export default function SettingsPage() {
           <CardTitle icon={<Smartphone className="w-5 h-5 text-[#2792c0]" />}>Get the app</CardTitle>
           <div className="space-y-4">
             <p className="text-sm text-black/55">
-              Add Leadership OS to your phone&apos;s home screen for a full-screen
+              Add Leadora to your phone&apos;s home screen for a full-screen
               app — free, no app store, works on iPhone &amp; Android.
             </p>
             <Bounce lift={-2}>
@@ -145,7 +147,11 @@ export default function SettingsPage() {
             <Bounce lift={-2}>
               <button
                 onClick={() => {
+                  if(!semForm.name.trim() || !semForm.startDate || !semForm.endDate || semForm.endDate<semForm.startDate) {
+                    toast.error("Check the semester name and dates.");return;
+                  }
                   updateSemester(semForm);
+                  setSemForm(null);
                   toast.success("Semester settings saved");
                 }}
                 className="w-full min-h-[44px] py-3 rounded-full font-semibold text-black/70 bg-[#FFFAF5] border border-black/10 hover:bg-black/[0.03] transition-colors"
@@ -164,6 +170,7 @@ export default function SettingsPage() {
           <CardTitle icon={<Download className="w-5 h-5 text-[#4CA80B]" />}>Export Data</CardTitle>
           <div className="space-y-4">
             <div>
+              <p className="text-sm text-black/65 mb-3">For planner notes, habits and syllabi, open <Link className="underline" href="/year">2027 Planner</Link> and use its settings or Syllabi tab.</p>
               <label className="text-sm font-semibold text-black/70 mb-2 block">What to export</label>
               <select
                 value={exportType}

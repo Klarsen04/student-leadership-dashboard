@@ -1,8 +1,14 @@
 "use client";
 
+import { allTasks } from "@/lib/year/allTasks";
+import { CLASSES, dayKey, deadline, taskHref, eventItem } from "@/lib/schedule";
+import { classesToEvents } from "@/components/calendar/engines/classEvents";
+import type { EngineEvent } from "@/components/calendar/engines/types";
+import { useSyncedSetting } from "@/lib/synced-setting";
+import { useScheduleRefresh } from "@/lib/useScheduleRefresh";
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { format, isPast, endOfWeek } from "date-fns";
+import { format, isPast, endOfWeek, startOfDay, endOfDay } from "date-fns";
 import {
   CheckSquare,
   Clock,
@@ -11,7 +17,7 @@ import {
   Flame,
   Calendar,
 } from "lucide-react";
-import { toast } from "sonner";
+
 import { PriorityDot } from "@/components/PriorityDot";
 import { useSemester } from "@/lib/useSemester";
 import { SeedMascot } from "@/components/reflections/PeaceDecor";
@@ -37,6 +43,10 @@ interface Task {
 
 export default function DashboardPage() {
   const { data: session } = useSession();
+  const {value:classes} = useSyncedSetting(CLASSES);
+  const [events,setEvents]=useState<EngineEvent[]>([]);
+  const [error,setError]=useState(false);
+  const stamp=useRef(0);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const { getInfo } = useSemester();
@@ -80,29 +90,31 @@ export default function DashboardPage() {
   }, []);
 
   const fetchData = async () => {
+    const n=++stamp.current;
+    const now=new Date();
     try {
-      const taskRes = await fetch("/api/tasks?status=todo");
-      if (taskRes.ok) {
-        const data = await taskRes.json();
-        setTasks(data.tasks || data);
-      }
+      const [rows,response]=await Promise.all([
+        allTasks(),fetch("/api/calendar?start="+startOfDay(now).toISOString()+"&end="+endOfDay(now).toISOString(),{cache:"no-store"}),
+      ]);
+      if(!response.ok) throw Error();
+      const schedule=await response.json();
+      if(n!==stamp.current) return;
+      setEvents(schedule);
+      setTasks(rows.filter(t=>t.status!=="done").sort((a,b)=>
+        (a.dueDate?+deadline(a.dueDate):Infinity)-(b.dueDate?+deadline(b.dueDate):Infinity)));
+      setError(false);
     } catch {
-      toast.error("Failed to load tasks");
-    }
-    setLoading(false);
+      if(n===stamp.current) setError(true);
+    } finally {if(n===stamp.current)setLoading(false)}
   };
+  useScheduleRefresh(fetchData);
 
+  const today=dayKey(new Date());
+  const agenda=[...events,...classesToEvents(classes,new Date(),"day")].sort((a,b)=>a.startTime.localeCompare(b.startTime));
   const weekEnd = endOfWeek(new Date(), { weekStartsOn: 1 });
-  const overdueTasks = tasks.filter(
-    (t) => t.dueDate && isPast(new Date(t.dueDate))
-  );
-  const upcomingTasks = tasks
-    .filter((t) => {
-      if (!t.dueDate) return true;
-      const d = new Date(t.dueDate);
-      return !isPast(d) && d <= weekEnd;
-    })
-    .slice(0, 5);
+  const overdueTasks=tasks.filter(t=>t.dueDate && isPast(deadline(t.dueDate)));
+  const upcomingTasks=tasks.filter(t=>!t.dueDate || !isPast(deadline(t.dueDate)));
+  const thisWeek=upcomingTasks.filter(t=>t.dueDate && deadline(t.dueDate)<=weekEnd);
 
   if (loading) {
     return (
@@ -218,13 +230,27 @@ export default function DashboardPage() {
                   <TrendingUp className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold" style={MARKER}><NumberTicker value={upcomingTasks.length} /></p>
+                  <p className="text-2xl font-bold" style={MARKER}><NumberTicker value={thisWeek.length} /></p>
                   <p className="text-xs text-black/50">This Week</p>
                 </div>
               </div>
             </StatCard>
           </IntroItem>
         </IntroGroup>
+
+        {error && <div role="alert">Couldn’t refresh your schedule. <button className="underline" onClick={fetchData}>Try again</button></div>}
+        <section className="rounded-3xl p-5 md:px-6 bg-[#f1ebfb] border border-[#e6dbf8]">
+          <div className="flex flex-wrap gap-3 items-center justify-between">
+            <h2 className="flex items-center gap-2 text-lg text-[#46345f]" style={MARKER}><Calendar className="w-5 h-5"/>Today’s schedule</h2>
+            <Link className="text-sm font-semibold text-[#674497] hover:underline" href={"/calendar?view=day&date="+today}>Open calendar →</Link>
+          </div>
+          <div className="flex flex-wrap gap-2 mt-2">
+            {agenda.length ? agenda.map(e=><Link key={e.id} href={eventItem(e).href} className="min-w-0 max-w-full break-words text-sm p-3 bg-white rounded-xl hover:shadow-sm">
+              <span className="font-bold text-[#674497] mr-2">{dayKey(new Date(e.startTime))<today?"Overnight":format(new Date(e.startTime),"h:mm a")}</span>
+              {e.title}{e.location && <span className="text-black/60"> · {e.location}</span>}
+            </Link>) : !error && <p className="text-sm text-[#614e75]">No events or classes scheduled today.</p>}
+          </div>
+        </section>
 
         <IntroGroup intro={intro} className="grid grid-cols-1 lg:grid-cols-2 gap-6" gap={0.1}>
           {/* Priority Tasks */}
@@ -256,7 +282,7 @@ export default function DashboardPage() {
                     Upcoming
                   </p>
                 )}
-                {upcomingTasks.map((task, i) => (
+                {upcomingTasks.slice(0,5).map((task, i) => (
                   <TaskRow key={task.id} task={task} index={i} />
                 ))}
               </div>
@@ -281,8 +307,10 @@ export default function DashboardPage() {
             <div className="space-y-4">
               <StreakBadges />
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-black/[0.06]">
-                <QuickAction href="/tasks" icon={<CheckSquare className="w-5 h-5 text-[#3D9BE9]" />} label="New Task" />
+                <QuickAction href="/tasks?new=1" icon={<CheckSquare className="w-5 h-5 text-[#3D9BE9]" />} label="New Task" />
                 <QuickAction href="/calendar" icon={<Calendar className="w-5 h-5 text-[#8B5CF6]" />} label="Calendar" />
+                <QuickAction href="/year?section=Assignments" icon={<Target className="w-5 h-5 text-violet-500" />} label="Assignments" />
+                <QuickAction href="/year?section=Syllabi" icon={<CheckSquare className="w-5 h-5 text-blue-500" />} label="Syllabi" />
                 <QuickAction href="/reflections" icon={<Clock className="w-5 h-5 text-[#4CA80B]" />} label="Reflect" />
                 <QuickAction href="/analytics" icon={<TrendingUp className="w-5 h-5 text-[#FFB400]" />} label="Analytics" />
               </div>
@@ -365,14 +393,7 @@ function QuickAction({ href, icon, label }: { href: string; icon: React.ReactNod
 
 function TaskRow({ task, overdue, index = 0 }: { task: any; overdue?: boolean; index?: number }) {
   const reduce = useReducedMotion();
-  let dayIndex: number | undefined;
-  if (task.dueDate) {
-    const dateStr = task.dueDate.slice(0, 10);
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const localDate = new Date(y, m - 1, d);
-    dayIndex = localDate.getDay();
-  }
-  const href = dayIndex !== undefined ? `/tasks?day=${dayIndex}` : "/tasks";
+  const href=taskHref(task.id,task.dueDate);
 
   return (
     <motion.div
@@ -392,7 +413,7 @@ function TaskRow({ task, overdue, index = 0 }: { task: any; overdue?: boolean; i
         </div>
         {task.dueDate && (
           <span className={`text-xs ${overdue ? "text-rose-500" : "text-black/40"}`}>
-            {format(new Date(task.dueDate), "MMM d")}
+            {format(deadline(task.dueDate), "MMM d")}
           </span>
         )}
       </Link>

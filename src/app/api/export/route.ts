@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-type ExportType = "events" | "tasks" | "reflections" | "checkins" | "all";
+type ExportType = "events" | "tasks" | "reflections" | "checkins" | "goals" | "all";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -32,6 +32,11 @@ export async function GET(req: NextRequest) {
     data.checkIns = await prisma.dailyCheckIn.findMany({ where: { userId }, orderBy: { date: "desc" } });
   }
 
+  if(type==="all" || type==="goals") {
+    const year=await prisma.userData.findUnique({where:{userId_scope_key:{userId,scope:"year2027",key:"v1"}}});
+    data.goals=year?JSON.parse(year.value).data.goals:[];
+  }
+
   if (format === "csv") {
     const csvSections: string[] = [];
     for (const [key, rows] of Object.entries(data)) {
@@ -40,7 +45,8 @@ export async function GET(req: NextRequest) {
       const csvRows = rows.map((row) =>
         headers.map((h) => {
           const val = (row as Record<string, unknown>)[h];
-          const str = val === null || val === undefined ? "" : String(val);
+          const text = val == null ? "" : val instanceof Date ? val.toISOString() : typeof val==="object" ? JSON.stringify(val) : String(val);
+          const str=typeof val==="string" && /^\s*[=+@-]/.test(text) ? "'"+text : text;
           return str.includes(",") || str.includes('"') || str.includes("\n")
             ? `"${str.replace(/"/g, '""')}"`
             : str;

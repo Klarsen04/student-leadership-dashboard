@@ -32,38 +32,20 @@ function dayIndices(day: string): number[] {
   return DAY_TOKEN_TO_INDICES[key] ?? [];
 }
 
-// How many days around `currentDate` an engine view needs classes expanded for.
-// Generous window (covers month view + week navigation) — cheap since classes
-// are few. Anchored to the start of the week containing currentDate.
-function rangeDays(view: EngineView): number {
-  switch (view) {
-    case "day":
-    case "5day":
-    case "week":
-      return 14; // current + neighbouring week
-    case "month":
-    default:
-      return 45; // whole month plus spill
-  }
+export function classesToEvents(classes: EngineClass[], currentDate: Date, view: EngineView) {
+  const start = new Date(currentDate);
+  start.setHours(0, 0, 0, 0);
+  if (view === "month") start.setDate(1);
+  if (view !== "day") start.setDate(start.getDate() - ((start.getDay()+6)%7));
+  const days = { day:1, "5day":5, week:7, month:42 };
+  return classOccurrences(classes, start, days[view]);
 }
 
-/** Expand classes into dated events across the visible range for `view`. */
-export function classesToEvents(
-  classes: EngineClass[],
-  currentDate: Date,
-  view: EngineView
-): EngineEvent[] {
-  if (!classes || classes.length === 0) return [];
-
-  const span = rangeDays(view);
-  // Start a week before currentDate so back-navigation still shows classes.
-  const start = new Date(currentDate);
-  start.setDate(start.getDate() - 7);
-  start.setHours(0, 0, 0, 0);
-
+export function classOccurrences(classes: EngineClass[], start: Date, days: number): EngineEvent[] {
+  if (!classes.length) return [];
   const out: EngineEvent[] = [];
 
-  for (let offset = 0; offset <= span; offset++) {
+  for (let offset = 0; offset < days; offset++) {
     const day = new Date(start);
     day.setDate(start.getDate() + offset);
     const wd = day.getDay();
@@ -73,7 +55,7 @@ export function classesToEvents(
       if (!matches) continue;
 
       // Respect the optional term window: skip days outside [startDate, endDate].
-      const dayKey = day.toISOString().slice(0, 10);
+      const dayKey = [day.getFullYear(), String(day.getMonth()+1).padStart(2,"0"), String(day.getDate()).padStart(2,"0")].join("-");
       if (cls.startDate && dayKey < cls.startDate) continue;
       if (cls.endDate && dayKey > cls.endDate) continue;
 
@@ -88,7 +70,7 @@ export function classesToEvents(
 
       out.push({
         // stable per-day id so drag/click handlers can ignore class instances
-        id: `class:${cls.id}:${day.toISOString().slice(0, 10)}`,
+        id: `class:${cls.id}:${dayKey}`,
         title: cls.title,
         startTime: startTime.toISOString(),
         endTime: endTime.toISOString(),

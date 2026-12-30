@@ -1,0 +1,126 @@
+import type { Item } from "./year/planner";
+import type { EngineClass, EngineEvent } from "@/components/calendar/engines/types";
+import type { SettingSpec } from "./synced-setting";
+
+export type ClassBlock = EngineClass & { calendar?: string };
+export const CLASSES: SettingSpec<ClassBlock[]> = {
+  key: "leadership-os-classes",
+  fallback: [],
+  revive: (raw) =>
+    Array.isArray(raw)
+      ? raw
+          .filter((c) => c && Array.isArray(c.days) && c.startTime && c.endTime)
+          .map((c) => ({ ...c, calendar: c.calendar || "Personal" }))
+      : null,
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export const dayKey = (d: Date) =>
+  [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
+const clock = (d: Date) => pad(d.getHours()) + ":" + pad(d.getMinutes());
+export function validDay(value: string | null): value is string {
+  return !!value && /^\d{4}-\d\d-\d\d$/.test(value) && dayKey(new Date(value + "T12:00")) === value;
+}
+
+// Task Tape historically stored a date with no time as midnight UTC.
+// Keep that date on the user's calendar even west of Greenwich.
+export const dateOnly = (s: string) => s.length === 10 || s.endsWith("T00:00:00.000Z");
+export const taskDay = (s: string) => (dateOnly(s) ? s.slice(0, 10) : dayKey(new Date(s)));
+export const taskTime = (s: string) => (dateOnly(s) ? "" : clock(new Date(s)));
+export const deadline = (s: string) =>
+  dateOnly(s) ? new Date(s.slice(0, 10) + "T23:59:59.999") : new Date(s);
+export function taskInstant(day: string, time: string) {
+  if (!day || !time) return day;
+  const iso = new Date(day + "T" + time).toISOString();
+  // Reserve the historical date-only marker, even for an explicit midnight UTC.
+  return dateOnly(iso) ? iso.replace(".000Z", ".001Z") : iso;
+}
+export function taskHref(id: string, due?: string | null) {
+  return (
+    "/tasks?date=" + (due ? taskDay(due) : dayKey(new Date())) + "&edit=" + encodeURIComponent(id)
+  );
+}
+
+type DueTask = {
+  id: string;
+  title: string;
+  dueDate: string | null;
+  priority: string;
+  status: string;
+  description?: string | null;
+  role?: string;
+};
+export function taskBlock(t: DueTask): EngineEvent {
+  const due = t.dueDate!;
+  const allDay = dateOnly(due);
+  const start = allDay ? new Date(taskDay(due) + "T00:00") : new Date(due);
+  return {
+    id: "task_" + t.id,
+    title: t.title,
+    category: "Personal",
+    role: t.role || "",
+    description: t.description || undefined,
+    location: null,
+    isLed: false,
+    allDay,
+    startTime: start.toISOString(),
+    endTime: (allDay ? deadline(due) : new Date(+start + 15 * 60000)).toISOString(),
+  };
+}
+export type ScheduleItem = Item & { source: "calendar" | "tasks" | "class"; href: string };
+export function eventItem(e: EngineEvent): ScheduleItem {
+  const start = new Date(e.startTime),
+    end = new Date(e.endTime);
+  const date = dayKey(start),
+    until = dayKey(end);
+  const cls = e.id.startsWith("class:");
+  const allDay = e.allDay || (clock(start) === "00:00" && clock(end) === "23:59");
+  return {
+    id: e.id,
+    title: e.title,
+    date,
+    until,
+    time: allDay ? "" : clock(start),
+    end: allDay ? "" : clock(end),
+    detail: [e.location, e.description].filter(Boolean).join(" · "),
+    kind: cls ? "Class" : e.role === "RA" ? "RA duty" : "Event",
+    tag: cls ? "Class" : e.role || e.category,
+    source: cls ? "class" : "calendar",
+    href: "/calendar?date=" + date + "&view=day&event=" + encodeURIComponent(e.id),
+  };
+}
+
+// Never copy these rows into the planner document. A scheduled item has one
+// owner for edits, deletion, recurrence and its original metadata.
+export function scheduleItems(
+  tasks: DueTask[],
+  events: EngineEvent[],
+  linked: Set<string>,
+  year: string
+) {
+  const rows: ScheduleItem[] = [];
+  for (const t of tasks) {
+    if (!t.dueDate || linked.has(t.id)) continue;
+    const date = taskDay(t.dueDate);
+    if (!date.startsWith(year + "-")) continue;
+    rows.push({
+      id: t.id,
+      title: t.title,
+      date,
+      time: taskTime(t.dueDate),
+      kind: "Task",
+      done: t.status === "done",
+      detail: t.description || "",
+      tag: t.status === "in_progress" ? "In progress" : "Task",
+      priority: t.priority[0].toUpperCase() + t.priority.slice(1),
+      source: "tasks",
+      href: taskHref(t.id, t.dueDate),
+    });
+  }
+  for (const e of events) {
+    if (linked.has(e.id)) continue;
+    const item = eventItem(e);
+    if (item.date <= year + "-12-31" && item.until! >= year + "-01-01") rows.push(item);
+  }
+  return rows;
+}

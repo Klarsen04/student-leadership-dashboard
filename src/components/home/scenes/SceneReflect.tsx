@@ -96,7 +96,7 @@ export function SceneReflect() {
 
   return (
     <SceneShell ref={root} label="Reflect and grow" className="scene-reflect">
-      <SceneCaptions kicker="Reflect & grow" captions={CAPTIONS} kickerClass="text-[#5a8a00]" />
+      <SceneCaptions kicker="Reflect & grow" captions={CAPTIONS} kickerClass="text-[#4c7400]" />
 
       {/* pods — big, fanned across the viewport */}
       <div className="rf-pods absolute inset-x-0 top-[34%] flex items-center justify-center gap-6 md:gap-12 px-6">
@@ -154,7 +154,7 @@ export function SceneReflect() {
           </span>
         ))}
       </div>
-      <p className="rf-done absolute inset-x-0 top-[30%] text-center text-4xl md:text-7xl font-black text-[#7FB800]" style={MARKER}>
+      <p className="rf-done absolute inset-x-0 top-[30%] text-center text-4xl md:text-7xl font-black text-[#527d00]" style={MARKER}>
         You did it 🌱
       </p>
     </SceneShell>

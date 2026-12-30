@@ -97,7 +97,7 @@ export const SceneShell = forwardRef<
 export function SceneCaptions({
   kicker,
   captions,
-  kickerClass = "text-black/35",
+  kickerClass = "text-black/60",
 }: {
   kicker: string;
   captions: string[];

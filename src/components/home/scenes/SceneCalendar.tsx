@@ -107,7 +107,7 @@ export function SceneCalendar() {
       <div className="cal-frame relative w-[92vw] max-w-[1200px]">
         <div className="grid grid-cols-5 gap-2 md:gap-4 mb-3">
           {DAYS.map((d) => (
-            <div key={d} className="cal-daylabel text-center text-sm md:text-xl font-black text-black/50" style={MARKER}>
+            <div key={d} className="cal-daylabel text-center text-sm md:text-xl font-black text-black/60" style={MARKER}>
               {d}
             </div>
           ))}
@@ -143,11 +143,11 @@ export function SceneCalendar() {
             <Clock className="w-6 h-6 md:w-8 md:h-8" />
           </span>
           <div>
-            <p className="text-[10px] md:text-xs font-black uppercase tracking-widest text-black/40">Next up</p>
+            <p className="text-[10px] md:text-xs font-black uppercase tracking-widest text-black/60">Next up</p>
             <p className="text-base md:text-2xl font-black text-black leading-tight" style={MARKER}>
               RA Mtg
             </p>
-            <p className="text-xs md:text-sm text-black/50 font-semibold">in 30 min · Room 214</p>
+            <p className="text-xs md:text-sm text-black/60 font-semibold">in 30 min · Room 214</p>
           </div>
         </div>
       </div>

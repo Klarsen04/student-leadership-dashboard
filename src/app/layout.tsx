@@ -40,7 +40,6 @@ export const viewport: Viewport = {
   themeColor: "#FFFAF5",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   // expose env(safe-area-inset-*) so the install card clears the home indicator
   viewportFit: "cover",
 };

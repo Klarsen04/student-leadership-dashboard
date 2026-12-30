@@ -1,5 +1,6 @@
 "use client";
 
+import { useSettingsAccount } from "@/lib/synced-setting";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -8,14 +9,15 @@ import { BottomNav } from "@/components/BottomNav";
 import { AnimatedBackground } from "@/components/AnimatedBackground";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { status } = useSession();
+  const { status, data } = useSession();
+  const ready=useSettingsAccount(data?.user?.id);
   const router = useRouter();
 
   useEffect(() => {
     if (status === "unauthenticated") router.replace("/login");
   }, [status, router]);
 
-  if (status === "loading") {
+  if (status === "loading" || (status === "authenticated" && !ready)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -29,10 +31,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (status === "unauthenticated") return null;
 
   return (
-    <div className="min-h-screen flex relative">
+    <div key={data?.user?.id} className="min-h-screen flex relative">
       <AnimatedBackground />
       <Sidebar />
-      <main className="relative z-10 flex-1 p-4 md:p-8 overflow-auto md:ml-0 ml-0 pt-16 md:pt-8 pb-20 md:pb-8">
+      <main className="relative z-10 flex-1 min-w-0 p-4 md:p-8 overflow-auto pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8">
         {children}
       </main>
       <BottomNav />
