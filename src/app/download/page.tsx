@@ -1,5 +1,7 @@
 "use client";
 
+import Script from "next/script";
+
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -28,6 +30,7 @@ export default function DownloadPage() {
 
   return (
     <div className="peace-surface font-marker relative min-h-screen overflow-x-hidden">
+      <Script src="/register-sw.js" strategy="afterInteractive" />
       {/* header */}
       <header className="relative z-10 px-5 md:px-8 py-4 max-w-3xl mx-auto">
         <Link

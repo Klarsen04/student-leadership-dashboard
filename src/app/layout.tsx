@@ -1,6 +1,6 @@
 import "./globals.css";
 import { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { connection } from "next/server";
 import localFont from "next/font/local";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/caveat";
@@ -48,7 +48,8 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const nonce = (await headers()).get("x-nonce") ?? "";
+  // The middleware issues a fresh CSP nonce for each document request.
+  await connection();
 
   return (
     <html lang="en" className="light" style={{ colorScheme: "light" }}>
@@ -64,7 +65,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Analytics />
           </>
         )}
-        <script src="/register-sw.js" nonce={nonce} defer />
       </body>
     </html>
   );

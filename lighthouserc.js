@@ -7,7 +7,9 @@ module.exports = {
       startServerReadyPattern: "Ready in",
       startServerReadyTimeout: 30000,
       url: ["http://localhost:3000/"],
-      numberOfRuns: 1,
+      // Single-run CPU timing varies significantly across shared CI runners.
+      // Let Lighthouse CI pick a representative run from three cold loads.
+      numberOfRuns: 3,
     },
     assert: {
       assertions: {
