@@ -1157,13 +1157,15 @@ function PlannerCard({ planner, accent, current, needsFile, onOpen, onDuplicate,
       <button
         onClick={(e) => { e.stopPropagation(); setMenu((m) => !m); }}
         onBlur={() => setTimeout(() => setMenu(false), 150)}
-        className="absolute top-4 right-4 p-1.5 rounded-full bg-white/90 border border-black/5 text-black/50 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-white transition-opacity shadow-sm"
+        className="absolute top-4 right-4 p-2.5 rounded-full bg-white/95 border border-black/10 text-black/70 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-white transition-opacity shadow-sm"
+        aria-expanded={menu}
+        aria-label={`Options for ${planner.name}`}
         title="More"
       >
         <MoreHorizontal className="w-4 h-4" />
       </button>
       {menu && (
-        <div className="absolute top-12 right-4 z-10 w-48 rounded-xl bg-white border border-black/10 shadow-lg py-1 text-[13px]">
+        <div className="absolute top-14 right-4 z-10 w-48 rounded-xl bg-white border border-black/10 shadow-lg py-1 text-[13px]">
           {needsFile && onAddFile && (
             <MenuItem
               icon={<FileUp className="w-3.5 h-3.5" />}

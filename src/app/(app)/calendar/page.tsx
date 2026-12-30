@@ -640,8 +640,8 @@ export default function CalendarPage() {
                 >
                   {cal.name}
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); setEditCal(cal); }} className="ml-0.5 w-6 h-6 rounded-full text-black/50 hover:text-black items-center justify-center flex transition-colors" title={"Edit "+cal.name+" calendar"}>
-                  <Pencil className="w-2.5 h-2.5" />
+                <button onClick={(e) => { e.stopPropagation(); setEditCal(cal); }} className="ml-0.5 w-8 h-8 rounded-full text-black/60 hover:text-black items-center justify-center flex transition-colors" title={"Edit "+cal.name+" calendar"}>
+                  <Pencil className="size-3.5" />
                 </button>
               </div>
             );
@@ -672,7 +672,7 @@ export default function CalendarPage() {
               const hex = calHex(tag.color);
               const on = activeTag === tag.name;
               return (
-                <div key={tag.name} className="group relative">
+                <div key={tag.name} className="group relative flex items-center">
                   <button
                     onClick={() => setActiveTag(on ? null : tag.name)}
                     className="px-2 py-0.5 rounded-full text-[11px] font-semibold transition-all"
@@ -680,8 +680,8 @@ export default function CalendarPage() {
                   >
                     {tag.name}
                   </button>
-                  {selectedCalendar && <button aria-label={"Remove "+tag.name+" filter"} onClick={() => handleDeleteTag(tag.name)} className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-400 text-white items-center justify-center text-[7px] hidden group-hover:flex">
-                    <X className="w-2 h-2" />
+                  {selectedCalendar && <button aria-label={"Remove "+tag.name+" filter"} onClick={() => handleDeleteTag(tag.name)} className="flex items-center justify-center size-7 rounded-full text-red-700 hover:bg-red-50 focus-visible:bg-red-50">
+                    <X className="size-3.5" />
                   </button>}
                 </div>
               );
@@ -878,7 +878,7 @@ export default function CalendarPage() {
                     <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: cls.color }} />
                     <span className="text-xs text-black/70 flex-1 truncate">{cls.title}</span>
                     <span className="text-[9px] text-black/30 group-hover:hidden">{cls.days.join(", ")}</span>
-                    <button onClick={(e) => { e.stopPropagation(); deleteClass(cls.id); }} className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-500 transition-opacity">
+                    <button onClick={(e) => { e.stopPropagation(); deleteClass(cls.id); }} aria-label={`Delete ${cls.title}`} className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 text-red-600 transition-opacity">
                       <X className="w-3 h-3" />
                     </button>
                   </div>

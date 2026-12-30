@@ -1,17 +1,23 @@
 import "./globals.css";
 import { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Inter, Instrument_Serif, Fredoka, Caveat, Patrick_Hand } from "next/font/google";
+import localFont from "next/font/local";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/caveat";
+import "@fontsource/instrument-serif";
+import "@fontsource/patrick-hand";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import { ThemeProvider } from "@/components/ThemeProvider";
 
-const inter = Inter({ preload: false, subsets: ["latin"], variable: "--font-inter" });
-const instrumentSerif = Instrument_Serif({ preload: false, weight: "400", subsets: ["latin"], variable: "--font-instrument-serif" });
-const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka" });
-// Text-box fonts for the planner notebooks (src/lib/planner-ink.ts).
-const caveat = Caveat({ preload: false, weight: ["400", "600"], subsets: ["latin"], variable: "--font-caveat" });
-const patrickHand = Patrick_Hand({ preload: false, weight: "400", subsets: ["latin"], variable: "--font-patrick-hand" });
+// Preload only the homepage display face. Fontsource's other local faces
+// load as needed, including the non-Latin ranges for notebook text.
+const fredoka = localFont({
+  src: "../../node_modules/@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2",
+  variable: "--font-fredoka",
+  weight: "300 700",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Student Leadership OS",
@@ -50,7 +56,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className={`${inter.className} ${inter.variable} ${instrumentSerif.variable} ${fredoka.variable} ${caveat.variable} ${patrickHand.variable}`}>
+      <body className={fredoka.variable}>
         <ThemeProvider attribute="class" defaultTheme="light" forcedTheme="light" enableSystem={false} nonce={nonce}>
           {children}
         </ThemeProvider>

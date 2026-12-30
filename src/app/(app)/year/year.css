@@ -1148,10 +1148,10 @@ main:has(.yr) {
     min-height: 44px;
     border: 1px solid #dfd2ec;
     border-radius: 12px;
-    background: #f6f1fb;
+    background-color: #f6f1fb;
     color: #583d82;
     font-weight: 600;
-    padding: 8px 12px;
+    padding: 8px 38px 8px 12px;
   }
   .yr .yrNav { border: 0; }
 }
