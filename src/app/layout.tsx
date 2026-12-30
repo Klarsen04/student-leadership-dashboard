@@ -1,6 +1,6 @@
 import "./globals.css";
 import { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { connection } from "next/server";
 import localFont from "next/font/local";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/caveat";
@@ -8,7 +8,6 @@ import "@fontsource/instrument-serif";
 import "@fontsource/patrick-hand";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
-import { ThemeProvider } from "@/components/ThemeProvider";
 
 // Preload only the homepage display face. Fontsource's other local faces
 // load as needed, including the non-Latin ranges for notebook text.
@@ -49,20 +48,23 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const nonce = (await headers()).get("x-nonce") ?? "";
+  // The middleware issues a fresh CSP nonce for each document request.
+  await connection();
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="light" style={{ colorScheme: "light" }}>
       <head>
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
       <body className={fredoka.variable}>
-        <ThemeProvider attribute="class" defaultTheme="light" forcedTheme="light" enableSystem={false} nonce={nonce}>
-          {children}
-        </ThemeProvider>
-        <SpeedInsights />
-        <Analytics />
-        <script src="/register-sw.js" nonce={nonce} defer />
+        {children}
+        {/* The /_vercel endpoints are supplied by the hosting platform. */}
+        {process.env.VERCEL === "1" && (
+          <>
+            <SpeedInsights />
+            <Analytics />
+          </>
+        )}
       </body>
     </html>
   );

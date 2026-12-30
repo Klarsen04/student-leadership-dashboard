@@ -1,5 +1,7 @@
 "use client";
 
+import Script from "next/script";
+
 import { SessionProvider } from "@/components/SessionProvider";
 import { Toaster } from "sonner";
 import { useSettingsAccount } from "@/lib/synced-setting";
@@ -13,6 +15,7 @@ import { AnimatedBackground } from "@/components/AnimatedBackground";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
+      <Script src="/register-sw.js" strategy="afterInteractive" />
       <SignedInShell>{children}</SignedInShell>
       <Toaster richColors position="top-center" />
     </SessionProvider>
