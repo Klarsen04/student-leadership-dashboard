@@ -18,6 +18,7 @@ import {
   Settings,
   Sparkles,
   NotebookPen,
+  CalendarRange,
 } from "lucide-react";
 import { useState } from "react";
 import { NotificationBell } from "@/components/Notifications";
@@ -27,6 +28,7 @@ const nav = [
   { href: "/calendar", label: "Calendar", icon: Calendar },
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/reflections", label: "Reflections", icon: BookOpen },
+  { href: "/year", label: "2027 Planner", icon: CalendarRange },
   { href: "/planner", label: "Planner", icon: NotebookPen },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },

@@ -366,7 +366,7 @@ interface Pdfjs {
 
 let pdfjsPromise: Promise<Pdfjs> | null = null;
 
-function loadPdfjs(): Promise<Pdfjs> {
+export function loadPdfjs(): Promise<Pdfjs> {
   // Load pdf.js as a native browser module straight from /public rather than
   // letting webpack bundle it: webpack's ESM interop mangles pdf.js's module
   // shape ("Object.defineProperty called on non-object"). The magic comment

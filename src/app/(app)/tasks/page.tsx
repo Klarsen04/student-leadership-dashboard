@@ -1,4 +1,5 @@
 "use client";
+import { allTasks as loadAllTasks } from "@/lib/year/allTasks";
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -85,10 +86,7 @@ export default function TasksPage() {
 
   const fetchTasks = useCallback(async () => {
     try {
-      const res = await fetch("/api/tasks?limit=100");
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      setTasks(data.tasks || data);
+      setTasks(await loadAllTasks());
     } catch {
       toast.error("Failed to load tasks");
     } finally {

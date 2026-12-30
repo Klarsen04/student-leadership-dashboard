@@ -1,0 +1,1130 @@
+/* All styling stays inside the year planner, including native dialogs. */
+main:has(.yr) {
+  background: #fcfaf7;
+  min-width: 0;
+  padding: 0;
+}
+.yr {
+  --ink: #352d46;
+  --muted: #746d80;
+  --purple: #7153a0;
+  --tint: #f1ebfa;
+  --rule: #e9e4ed;
+  --panel: white;
+  --serif: Georgia, "Times New Roman", serif;
+  font-size: 1rem;
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 1.5;
+  max-width: 1500px;
+  margin: auto;
+  padding: 25px clamp(20px, 3vw, 50px) 60px;
+  & * {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  & button,
+  & a {
+    cursor: pointer;
+    color: inherit;
+    text-decoration: none;
+    transition:
+      background 0.14s,
+      color 0.14s,
+      box-shadow 0.14s;
+  }
+  & button:focus-visible,
+  & a:focus-visible,
+  & input:focus-visible,
+  & select:focus-visible,
+  & textarea:focus-visible {
+    outline: 3px solid #bcaae2;
+    outline-offset: 2px;
+  }
+  & button:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+  & button {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+  }
+  & svg {
+    flex-shrink: 0;
+  }
+  & h1,
+  & h2,
+  & h3,
+  & .heading {
+    font-family: var(--serif);
+    line-height: 1.2;
+    letter-spacing: -0.028em;
+    color: var(--ink);
+    font-weight: 500;
+    margin: 0;
+  }
+  & h1 {
+    font-size: clamp(2.4rem, 3.65vw, 4.4rem);
+  }
+  & h2,
+  & .heading {
+    font-size: clamp(1.33rem, 1.8vw, 1.66rem);
+  }
+  & h3 {
+    font-size: 1.33rem;
+  }
+  & p {
+    color: var(--muted);
+    font-size: 0.92rem;
+    margin: 0;
+  }
+  & strong {
+    font-weight: 600;
+  }
+  & small {
+    font-size: 0.813rem;
+  }
+  & .row,
+  & .inline,
+  & .arrows,
+  & .tools,
+  & .actions,
+  & .foot,
+  & .fileRow,
+  & .meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  & .row {
+    justify-content: space-between;
+  }
+  & .wrap,
+  & .actions,
+  & .meta {
+    flex-wrap: wrap;
+  }
+  & .grow {
+    flex: 1;
+  }
+  & .accent,
+  & .textBtn,
+  & .heading:hover {
+    color: var(--purple);
+  }
+  & .pageHead {
+    margin-bottom: 14px;
+  }
+  & .pageHead h2 {
+    font-size: 1.68rem;
+  }
+  & .brandIcon {
+    color: var(--purple);
+  }
+  & .icon,
+  & .primary,
+  & .soft,
+  & .today,
+  & .textBtn,
+  & .danger,
+  & .search {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    line-height: 1.35;
+    font-size: 0.9rem;
+    font-weight: 550;
+    padding: 10px 15px;
+    border-radius: 10px;
+    min-height: 39px;
+  }
+  & .icon {
+    color: #6a6277;
+    padding: 7px;
+    height: 34px;
+    width: 34px;
+    min-height: auto;
+    flex: none;
+    border-radius: 50%;
+  }
+  & .icon:hover,
+  & .today:hover,
+  & .tabs button:hover {
+    background: #f5f2fa;
+    color: #5f458e;
+  }
+  & .primary {
+    background: #7656a6;
+    color: #fff;
+    box-shadow: 0 2px 3px #41205b12;
+  }
+  & .primary:hover {
+    background: #60428f;
+  }
+  & .soft {
+    background: var(--tint);
+    color: #664792;
+  }
+  & .soft:hover {
+    background: #e8ddf8;
+  }
+  & .textBtn {
+    padding: 4px 0;
+    min-height: 30px;
+  }
+  & .textBtn:hover {
+    text-decoration: underline;
+  }
+  & .today {
+    border: 1px solid #e4dfeb;
+    font-size: 0.875rem;
+    padding: 5px 12px;
+    min-height: 32px;
+    border-radius: 8px;
+  }
+  & .search {
+    justify-content: flex-start;
+    padding: 8px 12px;
+    background: #fff;
+    border: 1px solid var(--rule);
+    min-width: 235px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  & kbd {
+    margin-left: auto;
+    font-family: inherit;
+    font-size: 0.75rem;
+    background: #f7f5fa;
+    border-radius: 5px;
+    padding: 2px 5px;
+  }
+  & .quickMenu {
+    position: relative;
+  }
+  & .outsideMenu {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+  }
+  & .popover {
+    position: absolute;
+    top: calc(100% + 9px);
+    right: 0;
+    box-shadow: 0 12px 45px #31204424;
+    border: 1px solid var(--rule);
+    background: white;
+    padding: 8px;
+    border-radius: 16px;
+    z-index: 5;
+    width: 231px;
+    max-height: 75dvh;
+    overflow: auto;
+  }
+  & .popTitle {
+    font-weight: 600;
+    font-size: 0.8rem;
+    color: var(--muted);
+    padding: 7px 12px;
+  }
+  & .popover button,
+  & .results button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 9px;
+    font-size: 0.94rem;
+  }
+  & .popover button:hover,
+  & .results button:hover {
+    background: var(--tint);
+  }
+  & .popover svg {
+    color: var(--purple);
+  }
+  & .yrNav {
+    display: flex;
+    gap: clamp(12px, 2vw, 36px);
+    overflow-x: auto;
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 22px;
+    scrollbar-width: thin;
+  }
+  & .yrNav button {
+    font-size: 0.92rem;
+    font-weight: 500;
+    white-space: nowrap;
+    color: #6e6678;
+    padding: 10px 1px 12px;
+    flex: none;
+    border-bottom: 2px solid transparent;
+  }
+  & .yrNav button.active,
+  & .yrNav button:hover {
+    border-color: #8b69bb;
+    color: #64458f;
+  }
+  & .yrNav button.active {
+    font-weight: 650;
+  }
+  & .subhead {
+    margin: 25px 0 20px;
+  }
+  & .subhead h2 {
+    font-size: 1.95rem;
+  }
+  & .banner {
+    min-height: clamp(170px, 15vw, 245px);
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 24px 4%;
+    border-radius: 21px;
+    background: #f9edea url(/year/valley.webp) center 57%/100% 139% no-repeat;
+    isolation: isolate;
+  }
+  & .banner > div {
+    max-width: 65%;
+    overflow-wrap: anywhere;
+  }
+  & .banner p {
+    color: #544962;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 11px;
+    font-size: 1rem;
+  }
+  & .shortcuts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin: 20px 0;
+  }
+  & .shortcuts button,
+  & .card {
+    background: white;
+    border: 1px solid var(--rule);
+    border-radius: 18px;
+    box-shadow: 0 2px 4px #31273c04;
+    overflow-wrap: anywhere;
+  }
+  & .shortcuts button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px clamp(11px, 1.25vw, 24px);
+    font-weight: 550;
+    font-size: 0.93rem;
+    text-align: left;
+    line-height: 1.35;
+    border-radius: 14px;
+  }
+  & .shortcuts button:hover,
+  & .note:hover {
+    border-color: #cfc0e7;
+    box-shadow: 0 3px 12px #3826540d;
+  }
+  & .glyph {
+    height: 39px;
+    width: 39px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 12px;
+  }
+  & .purple {
+    color: #7955af;
+    background: #f1e9fe;
+  }
+  & .peach {
+    color: #b75b37;
+    background: #ffecdf;
+  }
+  & .green {
+    color: #357a61;
+    background: #dff3e9;
+  }
+  & .blue {
+    color: #476eae;
+    background: #e4efff;
+  }
+  & .pink {
+    color: #b14477;
+    background: #fce2ed;
+  }
+  & .dashGrid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 20px;
+  }
+  & .card {
+    padding: clamp(18px, 1.75vw, 29px);
+  }
+  & .arrows {
+    gap: 3px;
+  }
+  & .miniGrid,
+  & .strip,
+  & .calendarGrid,
+  & .repeat,
+  & .habitWeek {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  & .strip {
+    gap: 6px;
+    margin: 17px 0 0;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 17px;
+  }
+  & .strip button,
+  & .habitWeek button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding: 8px 0 11px;
+    border-radius: 13px;
+    position: relative;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  & .strip b {
+    font-weight: 550;
+    font-size: 1.12rem;
+    color: var(--ink);
+  }
+  & .strip .chosen b {
+    color: inherit;
+  }
+  & .strip button:hover,
+  & .miniGrid button:hover,
+  & .calCell:hover,
+  & .habitWeek button:hover {
+    background: #f6f2fa;
+  }
+  & .strip .chosen,
+  & .strip .chosen:hover,
+  & .miniGrid .selected,
+  & .miniGrid .selected:hover,
+  & .habitWeek button[aria-pressed="true"],
+  & .repeat button[aria-pressed="true"] {
+    background: #8666b6;
+    color: white;
+  }
+  & .openDay,
+  & .empty {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    flex-direction: column;
+    justify-content: center;
+    padding: 18px 0 3px;
+  }
+  & .openDay img {
+    height: 86px;
+    width: 145px;
+    object-fit: contain;
+    margin-bottom: 4px;
+  }
+  & .openDay p,
+  & .empty p {
+    margin: 4px 0 7px;
+  }
+  & .empty {
+    padding: 65px 15px;
+    gap: 6px;
+  }
+  & .empty .glyph {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    margin-bottom: 8px;
+  }
+  & .empty p {
+    max-width: 385px;
+  }
+  & .mini {
+    display: flex;
+    flex-direction: column;
+  }
+  & .miniGrid {
+    margin-top: 14px;
+    text-align: center;
+    flex: 1;
+    align-items: center;
+    justify-items: center;
+    gap: 3px 0;
+  }
+  & .miniGrid > span,
+  & .calDow {
+    color: var(--muted);
+    font-size: 0.87rem;
+    font-weight: 500;
+  }
+  & .miniGrid button {
+    width: 36px;
+    height: 36px;
+    max-width: 100%;
+    border-radius: 50%;
+    font-weight: 500;
+    position: relative;
+    font-size: 0.93rem;
+  }
+  & .outside {
+    color: #aaa6b0;
+  }
+  & .now:not(.selected, .chosen) {
+    box-shadow: 0 0 0 1px #a487d7 inset;
+    color: var(--purple);
+  }
+  & .has:after {
+    content: "";
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    background: #9c7bd1;
+    bottom: 4px;
+    border-radius: 50%;
+    left: calc(50% - 2.5px);
+  }
+  & .chosen.has:after,
+  & .selected.has:after {
+    background: white;
+  }
+  & .quiet {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    margin-top: 20px;
+    padding-top: 19px;
+    border-top: 1px solid var(--rule);
+  }
+  & .quiet p {
+    margin-top: 3px;
+  }
+  & .memo {
+    background: #fffae9;
+    border-color: #f3e7c7;
+  }
+  & .memo h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  & .scratch {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    width: 100%;
+    min-height: 82px;
+    white-space: pre-line;
+    background: repeating-linear-gradient(
+      transparent,
+      transparent 30px,
+      #eee2c7 30px,
+      #eee2c7 31px
+    );
+    margin-top: 10px;
+    line-height: 31px;
+    text-align: left;
+    font-family: var(--font-caveat), cursive;
+    font-size: 1.43rem;
+  }
+  & .muted {
+    color: #796e62;
+  }
+  & .padTop {
+    margin-top: 18px;
+  }
+  & .item {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  & .item:last-child {
+    border: none;
+  }
+  & .check {
+    width: 21px;
+    height: 21px;
+    border: 1.6px solid #c1b2d4;
+    border-radius: 6px;
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+  & .check:hover {
+    border-color: #8267af;
+  }
+  & .check[aria-checked="true"] {
+    color: white;
+    background: #8267af;
+  }
+  & .itemText {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+    text-align: left;
+    font-size: 0.95rem;
+    overflow-wrap: anywhere;
+  }
+  & .itemText:hover strong {
+    color: var(--purple);
+  }
+  & .done strong,
+  & .calTag.done {
+    color: #91889f;
+    text-decoration: line-through;
+  }
+  & .meta {
+    margin-top: 5px;
+    gap: 7px;
+    font-size: 0.8rem;
+  }
+  & .tag,
+  & .calTag {
+    border-radius: 6px;
+    font-weight: 550;
+    font-size: 0.82rem;
+    display: inline-block;
+    padding: 3px 8px;
+  }
+  & .timing {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.84rem;
+    text-align: right;
+    white-space: nowrap;
+    color: var(--muted);
+    flex: none;
+  }
+  & .timing b {
+    font-weight: 550;
+    color: var(--ink);
+  }
+  & .late,
+  & .delete,
+  & .formError {
+    color: #a33350;
+  }
+  & .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+    gap: 18px;
+  }
+  & .tiles h3 {
+    margin: 14px 0 6px;
+  }
+  & .actions {
+    margin-top: 15px;
+  }
+  & .actions .textBtn + .textBtn {
+    margin-left: 12px;
+  }
+  & .fileRow {
+    padding: 17px 0;
+    border-bottom: 1px solid var(--rule);
+    overflow-wrap: anywhere;
+  }
+  & .fileRow:last-child {
+    border: none;
+  }
+  & .habit {
+    margin-top: 20px;
+  }
+  & .habitRow {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 16px;
+    border-top: 1px solid var(--rule);
+    padding: 16px 0;
+    margin-top: 14px;
+  }
+  & .habitRow .textBtn {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  & .habitWeek {
+    gap: 4px;
+  }
+  & .habitWeek button {
+    min-height: 60px;
+    padding: 4px;
+    border: 1px solid var(--rule);
+  }
+  & .habitWeek b {
+    height: 23px;
+    display: grid;
+    place-items: center;
+  }
+  & progress {
+    height: 11px;
+    width: 100%;
+    border-radius: 12px;
+    background: #f0ebf5;
+    overflow: hidden;
+    margin: 9px 0 7px;
+    accent-color: #9573c7;
+  }
+  & progress::-webkit-progress-bar {
+    background: #f0ebf5;
+  }
+  & progress::-webkit-progress-value {
+    background: #9573c7;
+  }
+  & .note {
+    text-align: left;
+  }
+  & .note p {
+    white-space: pre-wrap;
+    margin: 14px 0;
+    max-height: 155px;
+    overflow: hidden;
+    color: #594f45;
+  }
+  & .schoolNav {
+    margin-bottom: 16px;
+  }
+  & .tabs {
+    display: inline-flex;
+    gap: 3px;
+    padding: 4px;
+    border-radius: 11px;
+    background: #f4f1f8;
+  }
+  & .tabs button {
+    border-radius: 8px;
+    font-size: 0.89rem;
+    color: #685e76;
+    padding: 7px 12px;
+    font-weight: 500;
+  }
+  & .tabs .active {
+    background: white;
+    box-shadow: 0 1px 5px #33215013;
+    color: #63438f;
+  }
+  & .calHead {
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+  & .calHead .inline {
+    flex-wrap: wrap;
+  }
+  & .calendarGrid {
+    border-left: 1px solid var(--rule);
+    border-top: 1px solid var(--rule);
+  }
+  & .calCell,
+  & .calDow {
+    padding: 7px;
+    border-right: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    overflow: hidden;
+  }
+  & .calDow {
+    text-align: center;
+    background: #fbf9fd;
+  }
+  & .calCell {
+    display: flex;
+    flex-direction: column;
+    min-height: 104px;
+    text-align: left;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  & .calCell strong {
+    font-size: 0.89rem;
+    display: grid;
+    place-items: center;
+    height: 26px;
+    width: 26px;
+  }
+  & .calCell.picked {
+    background: #f5efff;
+  }
+  & .picked strong {
+    border-radius: 50%;
+    background: #8060ae;
+    color: white;
+  }
+  & .calTag {
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .yearGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 24px;
+  }
+  & .yearMini {
+    border: 1px solid var(--rule);
+    padding: 12px;
+    border-radius: 14px;
+  }
+  & .yearMini button.heading {
+    font-size: 1.23rem;
+  }
+  & .yearMini .miniGrid button {
+    height: 29px;
+    width: 29px;
+    font-size: 0.84rem;
+  }
+  & .weekDay {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  & .weekDay .bare {
+    font-weight: 600;
+  }
+  & dialog {
+    background: white;
+    color: var(--ink);
+    margin: auto;
+    max-height: 89dvh;
+    width: min(525px, 94vw);
+    max-width: none;
+    border: none;
+    border-radius: 20px;
+    box-shadow: 0 14px 60px #2c173933;
+    padding: 0;
+  }
+  & dialog::backdrop {
+    background: rgba(39, 31, 55, 0.37);
+    backdrop-filter: blur(3px);
+  }
+  & dialog.wide {
+    width: min(640px, 94vw);
+  }
+  & .dialogContent {
+    padding: 25px;
+    overflow-wrap: anywhere;
+  }
+  & .dialogTitle {
+    margin-bottom: 20px;
+  }
+  & .form,
+  & .field,
+  & .suggestion {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+  }
+  & .field {
+    gap: 6px;
+    font-weight: 550;
+    font-size: 0.89rem;
+  }
+  & input:not([type="checkbox"]),
+  & select,
+  & textarea {
+    font: inherit;
+    font-size: 0.95rem;
+    color: var(--ink);
+    width: 100%;
+    max-width: 100%;
+    border-radius: 10px;
+    padding: 10px 12px;
+    border: 1px solid #dfdbe6;
+    background: white;
+    font-weight: 400;
+    line-height: 1.45;
+  }
+  & textarea {
+    resize: vertical;
+  }
+  & input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    accent-color: var(--purple);
+  }
+  & select {
+    appearance: none;
+    padding-right: 35px;
+    background: white
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2369567a' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      no-repeat right 11px center;
+  }
+  & select.smSelect {
+    width: auto;
+    max-width: min(100%, 315px);
+  }
+  & .pair,
+  & .pickGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  & .repeat {
+    gap: 6px;
+  }
+  & .repeat button {
+    padding: 9px 0;
+    border: 1px solid var(--rule);
+    border-radius: 9px;
+    font-size: 0.85rem;
+  }
+  & .foot {
+    border-top: 1px solid var(--rule);
+    padding-top: 16px;
+    justify-content: flex-end;
+    margin-top: 5px;
+  }
+  & .danger {
+    background: #ad4056;
+    color: white;
+  }
+  & .delete {
+    margin-right: auto;
+  }
+  & .results {
+    max-height: 55dvh;
+    overflow-y: auto;
+    margin-top: 12px;
+  }
+  & .upload {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+    text-align: center;
+    padding: 24px;
+    border: 1.5px dashed #af98d4;
+    color: #694997;
+    background: #fbf8ff;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+  & .upload span {
+    font-size: 0.84rem;
+  }
+  & .upload:focus-within {
+    outline: 3px solid #bcaae2;
+  }
+  & .upload input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & .suggestion {
+    border-top: 1px solid var(--rule);
+    padding: 14px 0 0;
+    gap: 8px;
+    font-size: 0.9rem;
+  }
+  & .formError {
+    background: #fff0ef;
+    padding: 10px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    margin-top: 10px;
+  }
+  & .yrToast {
+    position: fixed;
+    bottom: 85px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #413253;
+    color: white;
+    border-radius: 14px;
+    box-shadow: 0 8px 30px #0002;
+    z-index: 60;
+    padding: 13px 20px;
+    width: max-content;
+    max-width: 90vw;
+    font-size: 0.93rem;
+  }
+}
+@media (max-width: 1170px) {
+  .yr .shortcuts {
+    gap: 9px;
+  }
+  .yr .shortcuts button {
+    font-size: 0.875rem;
+    gap: 8px;
+    padding: 12px 9px;
+  }
+  .yr .dashGrid {
+    grid-template-columns: 1.25fr 1fr;
+    gap: 15px;
+  }
+  .yr .yrNav {
+    gap: 18px;
+  }
+}
+@media (min-width: 768px) and (max-width: 1000px), (max-width: 700px) {
+  .yr .shortcuts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .yr .dashGrid {
+    grid-template-columns: 1fr;
+  }
+  .yr .banner {
+    min-height: 150px;
+    background-size: cover;
+  }
+  .yr .miniGrid {
+    row-gap: 6px;
+  }
+  .yr .search {
+    min-width: 0;
+    padding: 8px;
+  }
+  .yr .search span,
+  .yr kbd {
+    display: none;
+  }
+  .yr .habitRow {
+    grid-template-columns: 1fr;
+  }
+  .yr .calCell {
+    min-height: 70px;
+    padding: 3px;
+  }
+  .yr .calTag {
+    font-size: 0.75rem;
+    padding: 2px 4px;
+  }
+}
+@media (max-width: 767px) {
+  .yr {
+    padding: 18px 15px 100px;
+  }
+  .yr .pageHead h2 {
+    font-size: 1.36rem;
+  }
+  .yr .pageHead,
+  .yr .tools {
+    gap: 4px;
+  }
+  .yr .brandIcon {
+    display: none;
+  }
+  .yr .yrNav {
+    margin-bottom: 15px;
+  }
+  .yr .pageHead {
+    margin-bottom: 6px;
+  }
+  .yr .primary,
+  .yr .soft {
+    font-size: 0.87rem;
+    padding: 9px 12px;
+  }
+  .yr .banner {
+    padding: 20px;
+    background-size: cover;
+    min-height: 138px;
+    border-radius: 15px;
+  }
+  .yr .banner > div {
+    max-width: 80%;
+  }
+  .yr .banner h1 {
+    font-size: 2rem;
+  }
+  .yr .banner p {
+    font-size: 0.85rem;
+    gap: 5px;
+    margin-top: 6px;
+  }
+  .yr .shortcuts {
+    margin: 14px 0;
+  }
+  .yr .shortcuts button {
+    padding: 10px;
+    font-size: 0.85rem;
+  }
+  .yr .glyph {
+    height: 31px;
+    width: 31px;
+    border-radius: 9px;
+  }
+  .yr .glyph svg {
+    width: 18px;
+  }
+  .yr .dialogContent {
+    padding: 18px;
+  }
+  .yr .strip {
+    gap: 2px;
+  }
+  .yr .strip button {
+    font-size: 0.81rem;
+  }
+  .yr .card {
+    padding: 16px;
+  }
+  .yr .tabs button {
+    padding: 7px 10px;
+  }
+  .yr .calCell {
+    min-height: 60px;
+    padding: 3px;
+  }
+  .yr .calTag {
+    height: 6px;
+    font-size: 0;
+    padding: 0;
+    width: 70%;
+    filter: saturate(1.8) brightness(0.91);
+  }
+  .yr .calHead .inline {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .yr .subhead h2 {
+    font-size: 1.49rem;
+  }
+  .yr .timing {
+    white-space: normal;
+    max-width: 105px;
+  }
+  .yr .miniGrid {
+    row-gap: 2px;
+  }
+  .yr .miniGrid button {
+    height: 39px;
+    width: 39px;
+  }
+  .yr input:not([type="checkbox"]),
+  .yr select,
+  .yr textarea {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 390px) {
+  .yr .pair {
+    grid-template-columns: 1fr;
+  }
+  .yr .yrNav {
+    gap: 15px;
+  }
+  .yr .shortcuts button {
+    font-size: 0.81rem;
+  }
+  .yr .pageHead h2 {
+    font-size: 1.18rem;
+  }
+}
