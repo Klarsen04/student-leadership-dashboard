@@ -36,7 +36,7 @@ function HomeContent() {
   return (
     <div className="peace-surface font-marker relative overflow-x-hidden">
       {/* ---- HERO (Scene 0) ---- */}
-      <header className="relative z-30 px-5 md:px-8 py-4 flex items-center justify-between max-w-6xl mx-auto">
+      <header className="relative z-30 px-5 md:px-8 py-4 flex flex-wrap items-center justify-between gap-y-2 max-w-6xl mx-auto">
         <div className="flex items-center gap-2.5">
           <SeedMascot className="w-9 h-9" />
           <span className="text-lg font-bold tracking-tight" style={MARKER}>
@@ -87,7 +87,7 @@ function HomeContent() {
           <h1 className="text-5xl md:text-8xl font-bold tracking-tight leading-[1.02] mt-1" style={MARKER}>
             your leadership,
             <br />
-            <span className="text-[#7FB800]">a happy little home.</span>
+            <span className="text-[#527d00]">a happy little home.</span>
           </h1>
           <p className="mt-5 text-lg md:text-xl text-black/60 max-w-xl mx-auto leading-relaxed">
             Tasks, calendar, reflections, and analytics for student leaders who
@@ -107,7 +107,7 @@ function HomeContent() {
 
         {/* scroll cue */}
         <motion.div
-          className="absolute bottom-8 left-1/2 -translate-x-1/2 text-black/40 text-sm font-semibold"
+          className="absolute bottom-8 left-1/2 -translate-x-1/2 text-black/60 text-sm font-semibold"
           style={MARKER}
           animate={reduce ? undefined : { y: [0, 8, 0] }}
           transition={{ repeat: Infinity, duration: 1.6, ease: "easeInOut" }}
@@ -161,7 +161,7 @@ function HomeContent() {
                 <Smartphone className="h-10 w-10 text-[#2792c0]" />
               </span>
               <div className="flex-1">
-                <span className="inline-block text-xs font-bold uppercase tracking-wide text-[#2792c0] bg-white/70 rounded-full px-3 py-1">
+                <span className="inline-block text-xs font-bold uppercase tracking-wide text-[#15698e] bg-white/70 rounded-full px-3 py-1">
                   Free · No app store
                 </span>
                 <h2 className="mt-3 text-3xl md:text-4xl font-bold" style={MARKER}>
@@ -190,21 +190,21 @@ function HomeContent() {
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <SeedMascot className="w-6 h-6" />
-            <span className="text-sm text-black/50">&copy; 2026 Leadership OS</span>
+            <span className="text-sm text-black/60">&copy; 2026 Leadership OS</span>
           </div>
-          <div className="flex items-center gap-5">
-            <Link href="/download" className="text-sm text-black/50 hover:text-black transition-colors">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+            <Link href="/download" className="text-sm text-black/60 hover:text-black transition-colors">
               Download app
             </Link>
-            <Link href="/privacy" className="text-sm text-black/50 hover:text-black transition-colors">
+            <Link href="/privacy" className="text-sm text-black/60 hover:text-black transition-colors">
               Privacy
             </Link>
-            <Link href="/terms" className="text-sm text-black/50 hover:text-black transition-colors">
+            <Link href="/terms" className="text-sm text-black/60 hover:text-black transition-colors">
               Terms
             </Link>
             <a
               href="mailto:studentleadershipdashboard@gmail.com"
-              className="inline-flex items-center gap-1 text-sm text-black/50 hover:text-black transition-colors"
+              className="inline-flex items-center gap-1 text-sm text-black/60 hover:text-black transition-colors"
             >
               <Heart className="w-3.5 h-3.5" aria-hidden="true" /> Contact
             </a>
