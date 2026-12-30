@@ -225,5 +225,5 @@ export function useSyncedSetting<T>(spec: SettingSpec<T>) {
   }, [e]);
   const setValue = useCallback((next: T) => writeSetting(spec, next), [spec]);
   const current = useCallback(() => readSetting(spec), [spec]);
-  return { value: e.value, setValue, current, hydrated: e.hydrated };
+  return { value: e.value, setValue, current, hydrated: e.hydrated, owner: e.owner };
 }

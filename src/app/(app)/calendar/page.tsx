@@ -370,9 +370,10 @@ export default function CalendarPage() {
     void fetchEvents();
     return () => request.current?.abort();
   }, [fetchEvents]);
-  useScheduleRefresh(()=>{
-    if (!document.querySelector('[role="dialog"]')) fetchEvents();
-  });
+  // Radix keeps a closing dialog mounted through its exit animation. The
+  // editor owns its fields independently, so refreshing the underlying rows
+  // is safe even while the dialog is leaving or another edit is in progress.
+  useScheduleRefresh(fetchEvents);
   useEffect(()=>{
     if(!target || loading || loadError || (target.startsWith("class:") && !classesReady)) return;
     const cls=findClassForEventId(target,classes);

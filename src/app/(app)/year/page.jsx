@@ -9,8 +9,7 @@ import { classOccurrences } from "@/components/calendar/engines/classEvents";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useSession } from "next-auth/react";
-import { draftKey, draftSource, snapshot, readDraft } from "@/lib/year/drafts";
+import { draftKey, draftSource, snapshot, readDraft, expireDrafts } from "@/lib/year/drafts";
 import {
   CalendarDays,
   ListChecks,
@@ -337,7 +336,14 @@ export default function Home() {
   const router = useRouter();
   const params = useSearchParams();
   const [feed, setFeed] = useState({ tasks: [], events: [] });
-  const { value: classes } = useSyncedSetting(CLASSES);
+  const { value: classes, owner } = useSyncedSetting(CLASSES);
+  useEffect(() => {
+    try {
+      expireDrafts(localStorage, owner);
+    } catch {
+      // Browsers may disable storage. The editor warns on the first failed write.
+    }
+  }, [owner]);
   const [data, setData] = useState(empty),
     [ready, setReady] = useState(false),
     [error, setError] = useState(""),
@@ -1218,7 +1224,11 @@ export default function Home() {
         </>
       );
     return (
-      <Editor schedule={items} {...{ modal, data, save, close, edit, remove, date, today, busy }} />
+      <Editor
+        owner={owner}
+        schedule={items}
+        {...{ modal, data, save, close, edit, remove, date, today, busy }}
+      />
     );
   }
   const currentType = screenType[page],
@@ -1402,9 +1412,8 @@ export default function Home() {
 // The signed-in shell mounts the editor only after it resolves the owner.
 // Remount on discard so even uncontrolled date, time and text fields reset.
 function Editor(props) {
-  const { data: session } = useSession();
   const { x, type } = props.modal;
-  const key = draftKey(session?.user?.id, type, x.id);
+  const key = draftKey(props.owner, type, x.id);
   const [generation, reset] = useState(0);
   return (
     <EditorFields key={generation} {...props} storageKey={key} reset={() => reset((n) => n + 1)} />

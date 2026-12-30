@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { draftKey, draftSource, readDraft, snapshot } from "../src/lib/year/drafts.js";
+import {
+  draftKey,
+  draftSource,
+  readDraft,
+  snapshot,
+  expireDrafts,
+} from "../src/lib/year/drafts.js";
 
 function storage(value) {
   const rows = new Map([["key", value]]);
@@ -45,4 +51,30 @@ test("reject damaged drafts, remove old copies, detect newer saved fields", () =
   assert.equal(old.getItem("key"), undefined);
   for (const text of ["{", "false", '{"saved":1e99}', '{"values":{"file":1}}'])
     assert.equal(readDraft(storage(text), "key"), null);
+});
+
+test("clean up forgotten edits without reading a different account's drafts", () => {
+  const mine = draftKey("one", "RA duty", "removed");
+  const another = draftKey("two", "Assignment");
+  const open = draftKey("one", "Assignment");
+  const recent = snapshot(new FormData(), [], "");
+  const expired = JSON.stringify({ ...recent, saved: Date.now() - 8 * 86400000 });
+  const rows = new Map([
+    [mine, expired],
+    [another, expired],
+    [open, JSON.stringify(recent)],
+  ]);
+  expireDrafts(
+    {
+      length: rows.size,
+      key: (i) => [...rows.keys()][i],
+      removeItem: (key) => rows.delete(key),
+      getItem: (key) => {
+        assert.notEqual(key, another);
+        return rows.get(key);
+      },
+    },
+    "one"
+  );
+  assert.deepEqual([...rows.keys()], [another, open]);
 });

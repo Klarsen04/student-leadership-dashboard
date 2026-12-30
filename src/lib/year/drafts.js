@@ -18,9 +18,11 @@ const fields = [
 ];
 const lifetime = 7 * 24 * 60 * 60 * 1000;
 
+const prefix = (owner) => "leadora:draft:v1:" + encodeURIComponent(owner) + ":";
+
 export function draftKey(owner, type, id) {
   if (!owner || !["Assignment", "RA duty"].includes(type)) return null;
-  return ["leadora:draft:v1", owner, type, id || "new"].map(encodeURIComponent).join(":");
+  return prefix(owner) + [type, id || "new"].map(encodeURIComponent).join(":");
 }
 
 export function draftSource(item) {
@@ -61,4 +63,15 @@ export function readDraft(storage, key) {
   )
     return null;
   return draft;
+}
+
+// Also expire drafts for records that were deleted on another device and
+// will never be opened here again. Don't inspect another account's drafts.
+export function expireDrafts(storage, owner) {
+  if (!owner) return;
+  const scope = prefix(owner);
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const key = storage.key(i);
+    if (key?.startsWith(scope) && !readDraft(storage, key)) storage.removeItem(key);
+  }
 }
