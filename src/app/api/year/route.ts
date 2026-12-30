@@ -27,6 +27,8 @@ const entry = z.object({
   series: id.optional(),
   file: str.optional(),
   link: z.string().max(1000).optional(),
+  notionId: id.optional(),
+  studyRef: z.string().max(500).optional(),
   startISO: z.iso.datetime(),
   endISO: z.iso.datetime(),
 });

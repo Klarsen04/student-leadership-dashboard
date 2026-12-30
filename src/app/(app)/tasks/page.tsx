@@ -82,7 +82,8 @@ export default function TasksPage() {
   const [focusTask, setFocusTask] = useState<Task | null>(null);
   const [query,setQuery]=useState("");
   const reads=useRef(0);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const focusStart = useRef(0);
+  const [logging, setLogging] = useState(false);
   const [weekOffset, setWeekOffset] = useState(0);
   const micro = useMicro();
   const shelfRef = useRef<HTMLDivElement | null>(null);
@@ -152,21 +153,17 @@ export default function TasksPage() {
   const changed=()=>{reads.current++; scheduleChanged()};
 
   useEffect(() => {
-    if (focusRunning) {
-      intervalRef.current = setInterval(() => {
-        setFocusElapsed((prev) => {
-          if (prev >= focusTime) {
-            setFocusRunning(false);
-            toast.success("Focus session complete!");
-            return prev;
-          }
-          return prev + 1;
-        });
-      }, 1000);
-    } else if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-    }
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
+    if (!focusRunning) return;
+    const timer = window.setInterval(() => {
+      const elapsed = Math.min(focusTime, Math.max(0, Math.floor((Date.now() - focusStart.current) / 1000)));
+      setFocusElapsed(elapsed);
+      if (elapsed >= focusTime) {
+        clearInterval(timer);
+        setFocusRunning(false);
+        toast.success("Focus session complete!");
+      }
+    }, 1000);
+    return () => clearInterval(timer);
   }, [focusRunning, focusTime]);
 
   const selectedDateStr = format(selectedDate, "yyyy-MM-dd");
@@ -231,17 +228,42 @@ export default function TasksPage() {
     if (task && task.status !== newStatus) updateTaskStatus(task, newStatus);
   };
 
+  function beginFocus(task: Task | null) {
+    if (focusRunning || focusElapsed) return toast.info("Finish or reset your current session first.");
+    if (task?.status === "todo") void updateTaskStatus(task, "in_progress");
+    setFocusTask(task);
+    focusStart.current = Date.now();
+    setFocusRunning(true);
+  }
+
+  async function logFocus() {
+    if (!focusTask || logging || focusElapsed < 60) return;
+    const minutes = Math.round(focusElapsed / 60);
+    setLogging(true);
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: focusTask.id, focusMinutes: minutes }),
+      });
+      if (!res.ok) throw new Error();
+      const saved = await res.json();
+      setTasks(rows => rows.map(t => t.id === saved.id ? saved : t));
+      changed();
+      setFocusTask(null);
+      setFocusElapsed(0);
+      toast.success("Logged " + minutes + " min");
+    } catch {
+      toast.error("Could not log time. Check the connection and the task’s 24-hour limit.");
+    } finally { setLogging(false); }
+  }
+
   const quickAddTask = async (status: string) => {
     if (!newTaskTitle.trim()) return;
     const dueDate = format(selectedDate, "yyyy-MM-dd");
     try {
-      const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: newTaskTitle, dueDate, priority: "medium" }) });
+      const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: newTaskTitle.trim(), status, dueDate, priority: "medium" }) });
       if (!res.ok) throw new Error();
       const task = await res.json();
-      if (status !== "todo") {
-        await fetch("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: task.id, status }) });
-        task.status = status;
-      }
       changed();
       setTasks((prev) => [...prev, { ...task, dueDate: task.dueDate || dueDate + "T00:00:00.000Z", createdAt: task.createdAt || new Date().toISOString(), status: task.status || status }]);
       setNewTaskTitle("");
@@ -607,22 +629,36 @@ export default function TasksPage() {
             <CassetteDisplay selectedDay={activeDayIndex} />
           </div>
           <div className="flex flex-col items-center gap-2 shrink-0">
-            {focusRunning ? (
-              <div className="flex flex-col items-center gap-2">
+            {focusRunning || focusElapsed > 0 ? (
+              <div className="flex flex-col items-center gap-2 min-w-0">
                 <div className="text-3xl font-mono font-bold text-black">{formatTimer(focusTime - focusElapsed)}</div>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => setFocusRunning(false)} className="h-12 flex items-center gap-2.5 px-7 rounded-full bg-black text-white font-medium shadow-lg hover:opacity-90 transition-opacity">
-                    <Pause className="w-4 h-4" /> Pause
-                  </button>
-                  <button onClick={() => { if (focusElapsed > 60 && focusTask) { const h = Math.round((focusElapsed / 3600) * 10) / 10; const cur = focusTask.hours || 0; fetch("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: focusTask.id, hours: cur + h }) }).then(() => { setTasks((p) => p.map((t) => t.id === focusTask.id ? { ...t, hours: cur + h } : t)); toast.success(`Logged ${h}h`); }); } setFocusRunning(false); setFocusElapsed(0); }} className="h-12 w-12 flex items-center justify-center rounded-full border border-black/10 hover:bg-black/5 transition-colors">
-                    <RotateCcw className="w-4 h-4" />
+                <div className="flex flex-wrap justify-center items-center gap-2">
+                  {focusRunning ? (
+                    <button onClick={() => setFocusRunning(false)} className="h-11 flex items-center gap-2 px-6 rounded-full bg-black text-white">
+                      <Pause className="size-4" /> Pause
+                    </button>
+                  ) : (
+                    <>
+                      {focusElapsed < focusTime && <button disabled={logging} onClick={() => {
+                        focusStart.current = Date.now() - focusElapsed * 1000;
+                        setFocusRunning(true);
+                      }} className="h-11 px-3 border rounded-full">Resume</button>}
+                      {focusTask && focusElapsed >= 60 && <button disabled={logging} onClick={logFocus} className="h-11 px-4 bg-black text-white rounded-full">
+                        {logging ? "Saving…" : "Log " + Math.round(focusElapsed / 60) + " min"}
+                      </button>}
+                    </>
+                  )}
+                  <button disabled={logging} aria-label="Reset focus timer" onClick={() => {
+                    setFocusRunning(false); setFocusElapsed(0); setFocusTask(null);
+                  }} className="h-11 w-11 flex items-center justify-center rounded-full border border-black/10">
+                    <RotateCcw className="size-4" />
                   </button>
                 </div>
-                {focusTask && <p className="text-xs text-black/40">Focusing on: {focusTask.title}</p>}
+                {focusTask && <p className="text-xs text-black/65 [overflow-wrap:anywhere]">Focusing on {focusTask.title}</p>}
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2.5">
-                <motion.button onClick={() => { if (focusTask && focusTask.status === "todo") updateTaskStatus(focusTask, "in_progress"); setFocusRunning(true); }} whileHover={micro.reduce ? undefined : { scale: 1.04, y: -2 }} whileTap={micro.reduce ? undefined : { scale: 0.96 }} transition={SPRING} className="h-13 flex items-center gap-2.5 py-3.5 px-7 rounded-full bg-black text-white font-medium shadow-lg hover:opacity-90 transition-opacity">
+                <motion.button onClick={() => beginFocus(tasks.find(t => t.id === focusTask?.id) ?? null)} whileHover={micro.reduce ? undefined : { scale: 1.04, y: -2 }} whileTap={micro.reduce ? undefined : { scale: 0.96 }} transition={SPRING} className="h-13 flex items-center gap-2.5 py-3.5 px-7 rounded-full bg-black text-white font-medium shadow-lg hover:opacity-90 transition-opacity">
                   <Play className="w-4 h-4" /> Start Focus Session
                 </motion.button>
                 <p className="text-xs text-black/35">or press play on any task to begin</p>
@@ -631,7 +667,7 @@ export default function TasksPage() {
                     <button key={m} onClick={() => { setFocusTime(m * 60); setFocusElapsed(0); }} className={`text-[10px] px-2 py-0.5 rounded-full transition-colors ${focusTime === m * 60 ? "bg-black/10 text-black font-semibold" : "text-black/40 hover:text-black/60"}`}>{m}m</button>
                   ))}
                 </div>
-                <select value={focusTask?.id || ""} onChange={(e) => setFocusTask(tasks.find((t) => t.id === e.target.value) || null)} className="text-xs text-black/50 bg-transparent border-0 focus:outline-none cursor-pointer text-center">
+                <select aria-label="Focus task" value={focusTask?.id || ""} onChange={(e) => setFocusTask(tasks.find((t) => t.id === e.target.value) || null)} className="text-xs text-black/50 bg-transparent border-0 focus:outline-none cursor-pointer text-center">
                   <option value="">No task selected</option>
                   {[...todoTasks, ...inProgressTasks].map((t) => (<option key={t.id} value={t.id}>{t.title}</option>))}
                 </select>
@@ -676,8 +712,8 @@ export default function TasksPage() {
           )}
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 flex-1">
-            <KanbanColumn title="To Do" count={todoTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-black/60" tasks={todoTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={(t) => { setFocusTask(t); setFocusRunning(true); if (t.status === "todo") updateTaskStatus(t, "in_progress"); }} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="todo" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="in_progress" prevStatus={null} />
-            <KanbanColumn title="In Progress" count={inProgressTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-amber-500" tasks={inProgressTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={(t) => { setFocusTask(t); setFocusRunning(true); }} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="in_progress" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="done" prevStatus="todo" />
+            <KanbanColumn title="To Do" count={todoTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-black/60" tasks={todoTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={beginFocus} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="todo" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="in_progress" prevStatus={null} />
+            <KanbanColumn title="In Progress" count={inProgressTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-amber-500" tasks={inProgressTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={beginFocus} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="in_progress" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="done" prevStatus="todo" />
             <KanbanColumn title="Done" count={doneTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-green-500" tasks={doneTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={() => {}} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="done" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus={null} prevStatus="in_progress" />
           </div>
 
@@ -794,12 +830,12 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
           </button>
           <div className="flex flex-wrap items-center justify-between gap-1 mt-2.5">
             <div className="flex items-center gap-1.5">
-              {task.hours && <span className="text-[11px] text-black/35">{task.hours * 60} min</span>}
+              {task.hours && <span className="text-[11px] text-black/35">{Math.round(task.hours * 60)} min</span>}
               {task.recurrence && <RotateCcw className="w-3 h-3 text-black/30" />}
-              <button aria-label={`Change priority for ${task.title}, currently ${task.priority}`} onClick={() => { const idx = priorities.indexOf(task.priority); onPriorityChange(task, priorities[(idx + 1) % priorities.length]); }} className="hover:opacity-70"><PriorityDot priority={task.priority} /></button>
+              <button aria-label={`Change priority for ${task.title}, currently ${task.priority}`} onClick={() => { const idx = priorities.indexOf(task.priority); onPriorityChange(task, priorities[(idx + 1) % priorities.length]); }} className="grid size-8 place-items-center hover:opacity-70"><PriorityDot priority={task.priority} /></button>
             </div>
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-              {!isDone && <button onClick={() => onStartFocus(task)} className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-black/5 transition-colors" title="Start focus"><Play className="w-3.5 h-3.5 text-black/50" /></button>}
+            <div className="flex items-center gap-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+              {!isDone && <button aria-label={"Focus on " + task.title} onClick={() => onStartFocus(task)} className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-black/5 transition-colors" title="Start focus"><Play className="w-3.5 h-3.5 text-black/50" /></button>}
               <button onClick={() => onDelete(task)} aria-label={`Delete ${task.title}`} className="w-7 h-7 flex items-center justify-center rounded-full bg-black/5 text-black/40 hover:bg-red-50 hover:text-red-500 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
           </div>
@@ -860,7 +896,7 @@ function AddTaskForm({ onSaved, defaultDate, defaultTitle = "" }: { onSaved: (da
       <div><label className="text-sm font-medium">Description</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional details..." className="w-full h-20 border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
       <div><div className="flex items-center justify-between"><label className="text-sm font-medium">Due date</label>{form.dueDate && <button type="button" onClick={() => setForm({ ...form, dueDate: "" })} className="text-xs text-muted-foreground hover:text-foreground">Clear</button>}</div><Input type="date" required={!!form.recurrence} aria-label="Due date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
       {form.dueDate && <label className="text-sm font-medium">Due time (optional)<Input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label>}
-      <div className="grid grid-cols-2 gap-3"><div><label className="text-sm font-medium">Priority</label><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label className="text-sm font-medium">Hours</label><Input type="number" step="0.5" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
+      <div className="grid grid-cols-2 gap-3"><div><label className="text-sm font-medium">Priority</label><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label className="text-sm font-medium">Hours</label><Input type="number" step="any" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
       <div><label className="text-sm font-medium">Repeat</label><select value={form.recurrence} onChange={(e) => setForm({ ...form, recurrence: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background"><option value="">None</option><option value="daily">Daily</option><option value="weekdays">Weekdays</option><option value="weekly">Weekly</option><option value="biweekly">Biweekly</option><option value="monthly">Monthly</option></select></div>
       <Button type="submit" className="w-full" disabled={saving || !form.title}>{saving ? "Saving..." : "Create Task"}</Button>
     </form>
@@ -884,7 +920,7 @@ function EditTaskForm({ task, onSaved, onCancel }: { task: Task; onSaved: (u: Pa
       <div><label className="text-sm font-medium">Description</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional details..." className="w-full h-20 border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
       <div><label className="text-sm font-medium">Due date</label><Input type="date" aria-label="Due date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
       {form.dueDate && <label className="text-sm font-medium">Due time (optional)<Input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label>}
-      <div className="grid grid-cols-2 gap-3"><div><label className="text-sm font-medium">Priority</label><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label className="text-sm font-medium">Hours</label><Input type="number" step="0.5" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
+      <div className="grid grid-cols-2 gap-3"><div><label className="text-sm font-medium">Priority</label><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label className="text-sm font-medium">Hours</label><Input type="number" step="any" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
       <div className="flex gap-2"><Button type="submit" className="flex-1" disabled={saving || !form.title}>{saving ? "Saving..." : "Save Changes"}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
     </form>
   );

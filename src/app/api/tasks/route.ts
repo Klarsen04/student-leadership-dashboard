@@ -33,7 +33,9 @@ export async function GET(req: NextRequest) {
   ]);
 
   const priorityOrder: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
-  const tasks = rawTasks.sort((a, b) => (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9));
+  const tasks = rawTasks.sort(
+    (a, b) => (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9)
+  );
 
   return NextResponse.json({ tasks, total, page, limit });
 }
@@ -77,6 +79,7 @@ export async function POST(req: NextRequest) {
   const task = await prisma.task.create({
     data: {
       title: data.title,
+      status: data.status,
       description: data.description || null,
       dueDate: data.dueDate ? new Date(data.dueDate) : null,
       priority: data.priority,
@@ -105,6 +108,27 @@ export async function PATCH(req: NextRequest) {
   }
 
   const { id, ...fields } = parsed.data;
+  if (fields.focusMinutes !== undefined) {
+    const minutes = fields.focusMinutes;
+    const updated = await prisma.task.updateMany({
+      where: { userId: session.user.id, id, hours: { lte: 24 - minutes / 60 } },
+      data: { hours: { increment: minutes / 60 } },
+    });
+    if (!updated.count) {
+      const first = await prisma.task.updateMany({
+        where: { userId: session.user.id, id, hours: null },
+        data: { hours: minutes / 60 },
+      });
+      if (!first.count)
+        return NextResponse.json(
+          { error: "Task unavailable or time would exceed 24 hours" },
+          { status: 409 }
+        );
+    }
+    return NextResponse.json(
+      await prisma.task.findFirst({ where: { id, userId: session.user.id } })
+    );
+  }
   const data: Record<string, unknown> = {};
   if (fields.title !== undefined) data.title = fields.title;
   if (fields.description !== undefined) data.description = fields.description;
@@ -114,7 +138,8 @@ export async function PATCH(req: NextRequest) {
   if (fields.role !== undefined) data.role = fields.role;
   if (fields.hours !== undefined) data.hours = fields.hours;
   if (fields.recurrence !== undefined) data.recurrence = fields.recurrence;
-  if (fields.recurrenceEnd !== undefined) data.recurrenceEnd = fields.recurrenceEnd ? new Date(fields.recurrenceEnd) : null;
+  if (fields.recurrenceEnd !== undefined)
+    data.recurrenceEnd = fields.recurrenceEnd ? new Date(fields.recurrenceEnd) : null;
   if (fields.parentTaskId !== undefined) data.parentTaskId = fields.parentTaskId || null;
 
   const task = await prisma.task.update({
@@ -135,8 +160,46 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
 
-  // Remove any subtasks of this task first so none are left orphaned.
-  await prisma.task.deleteMany({ where: { parentTaskId: id, userId: session.user.id } });
-  await prisma.task.delete({ where: { id, userId: session.user.id } });
-  return NextResponse.json({ success: true });
+  const userId = session.user.id;
+  const deleted = await prisma.$transaction(async (tx) => {
+    const task = await tx.task.findFirst({ where: { id, userId } });
+    if (!task) return false;
+    const scope = "task-skip";
+    if (task.parentTaskId) {
+      const parent = await tx.task.findFirst({ where: { id: task.parentTaskId, userId } });
+      const prefix = "repeat-" + task.parentTaskId + "-";
+      const legacy =
+        parent?.recurrence &&
+        parent.title === task.title &&
+        task.dueDate?.toISOString().endsWith("T00:00:00.000Z") &&
+        task.dueDate.getTime() !== parent.dueDate?.getTime();
+      const key = id.startsWith(prefix)
+        ? id
+        : legacy
+          ? prefix + task.dueDate!.toISOString().slice(0, 10)
+          : null;
+      if (key && parent?.recurrence) {
+        const identity = { userId, scope, key };
+        await tx.userData.upsert({
+          where: { userId_scope_key: identity },
+          create: { ...identity, value: parent.id },
+          update: { value: parent.id },
+        });
+      }
+    }
+    const ids = new Set([id]);
+    let level = [id];
+    while (level.length) {
+      const children = await tx.task.findMany({
+        where: { userId, parentTaskId: { in: level } },
+        select: { id: true },
+      });
+      level = children.map((row) => row.id).filter((child) => !ids.has(child));
+      level.forEach((child) => ids.add(child));
+    }
+    await tx.userData.deleteMany({ where: { userId, scope, value: { in: [...ids] } } });
+    await tx.task.deleteMany({ where: { userId, id: { in: [...ids] } } });
+    return true;
+  });
+  return NextResponse.json({ success: deleted }, { status: deleted ? 200 : 404 });
 }

@@ -31,7 +31,7 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const searchParams = useSearchParams();
   const destination = searchParams.get("callbackUrl") || "";
-  const callbackUrl = /^\/(dashboard|calendar|year|tasks|settings|planner|reflections|analytics)(?:[?#]|$)/.test(destination) ? destination : "/dashboard";
+  const callbackUrl = /^\/(dashboard|calendar|year|tasks|settings|planner|meals|reflections(?:\/(?:history|saved))?|analytics)(?:[?#]|$)/.test(destination) ? destination : "/dashboard";
   const reduce = useReducedMotion();
 
   async function handleSubmit(e: React.FormEvent) {

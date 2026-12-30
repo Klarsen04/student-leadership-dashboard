@@ -7,6 +7,7 @@ import {
   BookOpen,
   BarChart3,
   Settings,
+  CookingPot,
 } from "lucide-react";
 
 export const primaryNav = [
@@ -16,6 +17,7 @@ export const primaryNav = [
   { href: "/year", label: "2027 Planner", icon: CalendarRange },
 ];
 export const moreNav = [
+  { href: "/meals", label: "Meal planner", icon: CookingPot },
   { href: "/planner", label: "Notebooks", icon: NotebookPen },
   { href: "/reflections", label: "Reflections", icon: BookOpen },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },

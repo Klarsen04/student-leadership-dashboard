@@ -2,26 +2,8 @@
 
 import { useSyncedSetting, type SettingSpec } from "@/lib/synced-setting";
 
-interface SemesterInfo {
-  name: string;
-  weekNumber: number;
-  totalWeeks: number;
-  isExamPeriod: boolean;
-  daysUntilEnd: number;
-  /** Where "now" sits relative to the term: before it starts / during / after. */
-  phase: "before" | "active" | "after";
-  daysUntilStart: number;
-}
-
+import { semesterInfo, type SemesterConfig } from "./semester";
 const STORAGE_KEY = "leadership-os-semester";
-
-interface SemesterConfig {
-  startDate: string;
-  endDate: string;
-  examStart: string;
-  name: string;
-}
-
 function getDefaultSemester(): SemesterConfig {
   const now = new Date();
   const month = now.getMonth();
@@ -62,43 +44,5 @@ const SEMESTER: SettingSpec<SemesterConfig> = {
 export function useSemester() {
   const { value: config, setValue: updateSemester } = useSyncedSetting(SEMESTER);
 
-  const getInfo = (): SemesterInfo => {
-    const now = new Date();
-    const start = new Date(config.startDate);
-    const end = new Date(config.endDate);
-    const examStart = new Date(config.examStart);
-
-    const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-    const DAY_MS = 24 * 60 * 60 * 1000;
-    const totalWeeks = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / WEEK_MS));
-
-    // Phase: before the term begins, during it, or after it ends. Week counting
-    // is only meaningful while active — before the start we show a countdown, not
-    // "Week 1", so a dashboard opened over the break isn't misleading.
-    const phase: "before" | "active" | "after" =
-      now < start ? "before" : now > end ? "after" : "active";
-
-    const weekNumber =
-      phase === "active"
-        ? Math.max(1, Math.min(totalWeeks, Math.ceil((now.getTime() - start.getTime()) / WEEK_MS)))
-        : phase === "after"
-        ? totalWeeks
-        : 0;
-
-    const daysUntilStart = Math.max(0, Math.ceil((start.getTime() - now.getTime()) / DAY_MS));
-    const daysUntilEnd = Math.max(0, Math.ceil((end.getTime() - now.getTime()) / DAY_MS));
-    const isExamPeriod = phase === "active" && now >= examStart;
-
-    return {
-      name: config.name,
-      weekNumber,
-      totalWeeks,
-      isExamPeriod,
-      daysUntilEnd,
-      phase,
-      daysUntilStart,
-    };
-  };
-
-  return { config, updateSemester, getInfo };
+  return { config, updateSemester, getInfo: () => semesterInfo(config) };
 }

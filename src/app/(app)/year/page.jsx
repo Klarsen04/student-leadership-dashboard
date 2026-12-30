@@ -1,5 +1,8 @@
 "use client";
 import "./year.css";
+import dynamic from "next/dynamic";
+const Study = dynamic(() => import("@/components/year/Study"));
+const NotionImport = dynamic(() => import("@/components/year/NotionImport"));
 import { serializeItem, mergeLinks } from "@/lib/year/links";
 import Image from "next/image";
 import Link from "next/link";
@@ -90,6 +93,8 @@ const screenType = {
   Tasks: "Task",
   Calendar: "Event",
   Assignments: "Assignment",
+  Study: "Assignment",
+  Notion: "Assignment",
   Courses: "Course",
   Syllabi: "Syllabus",
   "RA duties": "RA duty",
@@ -336,7 +341,7 @@ export default function Home() {
   const router = useRouter();
   const params = useSearchParams();
   const [feed, setFeed] = useState({ tasks: [], events: [] });
-  const { value: classes, owner } = useSyncedSetting(CLASSES);
+  const { value: classes, owner, hydrated: classesReady } = useSyncedSetting(CLASSES);
   useEffect(() => {
     try {
       expireDrafts(localStorage, owner);
@@ -1232,7 +1237,7 @@ export default function Home() {
     );
   }
   const currentType = screenType[page],
-    academic = ["Courses", "Assignments", "Syllabi"].includes(page);
+    academic = ["Courses", "Assignments", "Syllabi", "Study", "Notion"].includes(page);
   const tabOptions = [
     ["Dashboard", "Overview"],
     ["Calendar", "Calendar"],
@@ -1341,13 +1346,17 @@ export default function Home() {
             )}
             {academic && (
               <div className="schoolNav">
-                <Tabs opts={["Assignments", "Courses", "Syllabi"]} value={page} onChange={go} />
+                <Tabs opts={["Assignments", "Courses", "Syllabi", "Study", "Notion"]} value={page} onChange={(view) => go(view)} />
               </div>
             )}
             {page === "Dashboard" ? (
               dashboard()
             ) : page === "Calendar" ? (
               calendar()
+            ) : page === "Study" ? (
+              <Study {...{ items, data, date, busy, go, save, edit }} ready={classesReady} />
+            ) : page === "Notion" ? (
+              <NotionImport {...{ items, data, busy, go, save }} />
             ) : page === "Courses" || page === "Syllabi" ? (
               school()
             ) : page === "Goals & habits" || page === "Travel savings" ? (

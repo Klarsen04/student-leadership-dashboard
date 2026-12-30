@@ -151,7 +151,7 @@ export default function DashboardPage() {
         className={`max-w-6xl mx-auto space-y-8 ${intro ? "" : "animate-fade-in"}`}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <SeedMascot className={`intro-mascot w-11 h-11 shrink-0 ${intro ? "" : "animate-soft-bob"}`} />
             <div>
@@ -178,8 +178,8 @@ export default function DashboardPage() {
               </p>
             </div>
           </div>
-          <div className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border border-black/10 bg-white text-xs ${intro ? "intro-chip" : ""}`}>
-            <span className="text-black/50">{semester.name}</span>
+          <div className={`flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-full border border-black/10 bg-white text-xs ${intro ? "intro-chip" : ""}`}>
+            <span className="text-black/50 break-all">{semester.name}</span>
             <span className="font-semibold text-black/70">
               {semester.phase === "before"
                 ? semester.daysUntilStart <= 14
