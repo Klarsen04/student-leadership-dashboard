@@ -1,0 +1,357 @@
+.kitchen {
+  --ink: #392b48;
+  --muted: #665d72;
+  --line: #e8dfec;
+  --accent: #674494;
+  color: var(--ink);
+  max-width: 1360px;
+  margin: auto;
+  padding: clamp(12px, 2vw, 32px) clamp(10px, 2vw, 30px) 120px;
+  font:
+    14px/1.5 var(--font-inter, system-ui),
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.kitchen header,
+.kitchen section,
+.kitchen dialog {
+  border-radius: 24px;
+  background: #fffdf9;
+  border: 1px solid var(--line);
+  padding: clamp(14px, 1.6vw, 24px);
+  box-shadow: 0 6px 15px #81639508;
+  min-width: 0;
+  scroll-margin: 20px;
+}
+.kitchen header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(112deg, #f1e9fc, #f9efea);
+  margin-bottom: 16px;
+  padding-inline: clamp(18px, 3vw, 42px);
+  position: relative;
+}
+.kitchen .kicker {
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  font-size: 11px;
+  color: var(--accent);
+}
+.kitchen .plate {
+  width: clamp(140px, 20vw, 245px);
+  flex: none;
+}
+.kitchen h1,
+.kitchen h2 {
+  font-family: Georgia, serif;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+.kitchen h1 {
+  font-size: clamp(34px, 4.6vw, 58px);
+  margin-top: 10px;
+}
+.kitchen h2 {
+  font-size: clamp(21px, 2vw, 29px);
+}
+.kitchen h3 {
+  font-weight: 650;
+  margin: 16px 0 9px;
+}
+.kitchen p {
+  margin: 10px 0 15px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.kitchen .flexy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kitchen .spread {
+  justify-content: space-between;
+}
+.kitchen :is(a, button, select, input:not([type="checkbox"]), textarea) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 8px 11px;
+  min-height: 41px;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 550;
+  font-size: 13px;
+  color: var(--ink);
+}
+.kitchen :is(button, a, summary) {
+  cursor: pointer;
+}
+.kitchen :is(a, button):hover {
+  box-shadow: inset 0 0 0 2px #9472bf99;
+}
+.kitchen :focus-visible {
+  outline: 3px solid #8663b5;
+  outline-offset: 1px;
+}
+.kitchen button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.kitchen :is(.plum, button[aria-pressed="true"]) {
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
+}
+.kitchen .menuGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.kitchen .dayCol {
+  display: grid;
+  grid-template-rows: auto repeat(3, 1fr);
+  gap: 8px;
+}
+.kitchen .dayCol h3 {
+  margin: 4px 0;
+  font-size: 13px;
+  text-align: center;
+}
+.kitchen .dish {
+  position: relative;
+  display: flex;
+  min-height: 126px;
+  border-radius: 16px;
+}
+.kitchen .d0 {
+  background: #f9eddb;
+}
+.kitchen .d1 {
+  background: #e6f2e7;
+}
+.kitchen .d2 {
+  background: #eee7fa;
+}
+.kitchen button.slot {
+  width: 100%;
+  align-items: flex-start;
+  text-align: left;
+  flex-direction: column;
+  border: 0;
+  background: none;
+  padding: 11px;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kitchen small,
+.kitchen .slot span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #60536b;
+}
+.kitchen .slot span {
+  min-height: 23px;
+}
+.kitchen button.pin {
+  background: none;
+  border: 0;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 6px;
+  min-width: 33px;
+  min-height: 38px;
+}
+.kitchen button.pin[aria-pressed="true"] {
+  color: white;
+  background: var(--accent);
+}
+.kitchen .kitchenSplit {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+.kitchen .chips {
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.kitchen .chips button {
+  border-radius: 22px;
+  padding: 6px 12px;
+  min-height: 36px;
+}
+.kitchen input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.kitchen label,
+.kitchen .grocery {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-height: 42px;
+  cursor: pointer;
+}
+.kitchen details,
+.kitchen form,
+.kitchen ul {
+  margin: 14px 0;
+}
+.kitchen summary {
+  padding: 9px 0;
+  font-weight: 600;
+}
+.kitchen form input:first-child {
+  flex: 1;
+  width: 110px;
+}
+.kitchen form input[type="number"] {
+  width: 64px;
+}
+.kitchen .grocery {
+  border-top: 1px solid var(--line);
+  min-height: 46px;
+}
+.kitchen .grocery b {
+  font-size: 12px;
+  color: var(--muted);
+}
+.kitchen .grocery input:checked + span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.kitchen .grocery + .flexy {
+  margin-top: 18px;
+}
+.kitchen textarea {
+  width: 100%;
+  height: 120px;
+}
+.kitchen dialog {
+  margin: auto;
+  width: min(470px, 94vw);
+  max-height: 85dvh;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.kitchen dialog::backdrop {
+  background: #2a183c70;
+}
+.kitchen dialog h2 {
+  margin-top: 14px;
+}
+.kitchen dialog svg {
+  display: inline;
+}
+.kitchen button.pick {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  margin: 3px 0;
+}
+.kitchen .pick small {
+  text-align: right;
+}
+.kitchen ul {
+  background: #f2ebfa;
+  padding: 14px;
+  border-radius: 14px;
+}
+@media (max-width: 1150px) {
+  .kitchen .menuGrid {
+    grid-template-columns: 1fr;
+  }
+  .kitchen .dayCol {
+    grid-template-columns: 6em repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .kitchen .dayCol h3 {
+    align-self: center;
+  }
+  .kitchen .dish {
+    min-height: 105px;
+  }
+}
+@media (max-width: 820px) {
+  .kitchen .kitchenSplit {
+    grid-template-columns: 1fr;
+  }
+  .kitchen .plate {
+    width: 116px;
+  }
+}
+@media (max-width: 620px) {
+  .kitchen .dayCol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .kitchen .dayCol h3 {
+    grid-column: 1/-1;
+    text-align: left;
+    margin-top: 9px;
+  }
+  .kitchen button.slot {
+    padding: 9px 6px;
+    font-size: 12px;
+  }
+  .kitchen .slot span svg {
+    display: none;
+  }
+  .kitchen header {
+    display: block;
+  }
+  .kitchen .plate {
+    width: 76px;
+    position: absolute;
+    top: 0;
+    right: 4px;
+  }
+  .kitchen .kicker {
+    margin-bottom: 20px;
+  }
+  .kitchen .slot span {
+    font-size: 10px;
+  }
+  .kitchen button.pin {
+    min-width: 30px;
+  }
+  .kitchen input:not([type="checkbox"]) {
+    font-size: 16px;
+  }
+}
+@media (max-width: 375px) {
+  .kitchen .dayCol {
+    grid-template-columns: 1fr;
+  }
+  .kitchen button.slot {
+    display: grid;
+    grid-template-columns: 58px 1fr;
+    align-items: center;
+    padding: 11px 34px 11px 9px;
+  }
+  .kitchen .slot span {
+    display: none;
+  }
+  .kitchen .dish {
+    min-height: 44px;
+  }
+  .kitchen button.pin {
+    height: 100%;
+  }
+  .kitchen .plate {
+    width: 54px;
+  }
+}

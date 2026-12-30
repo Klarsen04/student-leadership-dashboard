@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const protectedPaths = ["/tasks", "/settings", "/year", "/dashboard", "/calendar", "/analytics", "/reflections", "/planner"];
+const protectedPaths = ["/meals", "/tasks", "/settings", "/year", "/dashboard", "/calendar", "/analytics", "/reflections", "/planner"];
 
 function generateNonce() {
   const array = new Uint8Array(16);

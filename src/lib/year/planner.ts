@@ -10,6 +10,8 @@ export type Item = {
   course?: string;
   detail?: string;
   link?: string;
+  notionId?: string;
+  studyRef?: string;
   done?: boolean;
   priority?: string;
   series?: string;

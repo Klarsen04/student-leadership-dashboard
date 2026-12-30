@@ -1171,3 +1171,21 @@ main:has(.yr) {
   }
   .yr .yrNav { border: 0; }
 }
+
+.yr .schoolNav .tabs { flex-wrap:wrap;max-width:100% }
+.yr .academicFlow {display:grid; gap:16px;grid-template-columns:minmax(0,1fr)}
+.yr .academicFlow .card{display:grid;gap:14px;min-width:0;overflow-wrap:anywhere}
+.yr .academicFlow h3{display:flex;gap:9px;align-items:center}
+.yr .academicFlow .actions{display:flex;gap:8px;flex-wrap:wrap}
+.yr .academicFlow .soft[aria-pressed=true]{background:#644e86;color:white}
+.yr .studyFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:12px}
+.yr .studyFields label{display:grid;gap:6px;font-size:13px;min-width:0}
+.yr .studyFields :is(input,select){width:100%;min-width:0;max-width:100%;border:1px solid #e6deee;border-radius:10px;padding:9px;background:white;min-height:44px;font-size:16px}
+.yr .studyRow{display:flex;gap:12px;align-items:center;text-align:left;border-bottom:1px solid #eee7f4;padding:10px 0;min-height:48px;cursor:pointer}
+.yr .studyRow input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#734a94}
+.yr .studyRow small{display:block;color:#665976;margin-top:2px}
+.yr .importList{max-height:50vh;overflow:auto}
+.yr .filePicker{position:relative;cursor:pointer}
+.yr .filePicker:focus-within{outline:2px solid #775699}
+.yr .filePicker input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.yr .importInfo{background:#f3eefc;padding:16px;border-radius:15px}
