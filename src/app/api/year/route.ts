@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
+import { taskStatusForSave } from "@/lib/year/notion";
 import { Prisma } from "@prisma/client";
 
 const id = z.uuid();
@@ -29,6 +30,7 @@ const entry = z.object({
   link: z.string().max(1000).optional(),
   notionId: id.optional(),
   notionDone: z.boolean().optional(),
+  notionStatus: z.enum(["todo", "in_progress", "missed", "done"]).optional(),
   notionCourse: str.optional(),
   studyRef: z.string().max(500).optional(),
   startISO: z.iso.datetime(),
@@ -280,11 +282,11 @@ export async function POST(request: Request) {
               ...base,
               priority: x.priority?.toLowerCase() || "medium",
               dueDate: new Date(x.startISO),
-              status: x.done
-                ? "done"
-                : before && "status" in before && before.status === "in_progress"
-                  ? "in_progress"
-                  : "todo",
+              status: taskStatusForSave(
+                x,
+                old.get(x.id),
+                before && "status" in before ? before.status : undefined
+              ),
             };
             if (old.has(x.id)) await tx.task.update({ where: { id: x.id, userId }, data: fields });
             else

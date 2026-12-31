@@ -2,7 +2,7 @@
 import { allTasks as loadAllTasks } from "@/lib/year/allTasks";
 
 import Link from "next/link";
-import { dayKey, taskDay, taskTime, taskInstant, validDay, taskHref } from "@/lib/schedule";
+import { dayKey, isOverdue, taskDay, taskTime, taskInstant, validDay, taskHref } from "@/lib/schedule";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useEffect, useState, useRef, useCallback } from "react";
@@ -184,19 +184,12 @@ export default function TasksPage() {
     return m;
   }, {});
 
-  const overdueTasks = tasks.filter((t) => {
-    if (nested(t)) return false;
-    if (t.status === "done") return false;
-    if (!t.dueDate) return false;
-    return taskDay(t.dueDate) < today;
-  });
-
+  const overdueCount = tasks.filter((t) => !nested(t) && isOverdue(t)).length;
   const dayTasks = tasks.filter((t) => {
     if (nested(t)) return false;
     if (!t.dueDate) return true;
-    const taskDate = taskDay(t.dueDate);
-    if (taskDate < today && t.status !== "done") return false;
-    return taskDate === selectedDateStr;
+    // Keep overdue work in its regular column on both Today and its due date.
+    return taskDay(t.dueDate) === selectedDateStr || (selectedDateStr === today && isOverdue(t));
   });
 
   const todoTasks = dayTasks.filter((t) => t.status === "todo");
@@ -380,7 +373,7 @@ export default function TasksPage() {
             {query.trim() && <div className="bg-white rounded-2xl w-full text-left max-h-64 overflow-y-auto p-2">
               {tasks.filter(t=>t.title.toLowerCase().includes(query.trim().toLowerCase())).map(t=>
                 <Link className="p-2 flex gap-3 justify-between hover:bg-violet-50 rounded-xl text-sm" href={taskHref(t.id,t.dueDate)} key={t.id}>
-                  <span className="truncate">{t.status==="done"?"✓ ":""}{t.title}</span>
+                  <span className="truncate">{t.status==="done"?"✓ ":isOverdue(t)?"Overdue · ":""}{t.title}</span>
                   <span className="shrink-0 text-black/60">{t.dueDate?taskDay(t.dueDate):"Unscheduled"}</span>
                 </Link>)}
               {!tasks.some(t=>t.title.toLowerCase().includes(query.trim().toLowerCase())) && <p className="p-2 text-sm">No matching tasks.</p>}
@@ -693,21 +686,16 @@ export default function TasksPage() {
             <div className="h-full rounded-full transition-all duration-500" style={{ width: `${completionPercent}%`, backgroundColor: `rgb(${tape.accentRgb})` }} />
           </div>
 
-          {overdueTasks.length > 0 && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-3 mb-4">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                <span className="text-xs font-bold uppercase tracking-wider text-red-600">Overdue</span>
-                <span className="text-xs text-red-400">· {overdueTasks.length}</span>
-              </div>
-              <div className="space-y-1 max-h-52 overflow-auto">
-                {overdueTasks.map((task) => (
-                  <div key={task.id} className="flex items-center gap-2 rounded-lg bg-white p-2">
-                    <button onClick={() => updateTaskStatus(task, "done")} className="w-5 h-5 rounded-full border-2 border-red-300 hover:border-red-500 shrink-0 transition-colors" />
-                    <button className="text-left text-sm text-black/80 truncate flex-1" onClick={()=>setEditTarget(task)}>{task.title} · {taskDay(task.dueDate!)}</button>
-                  </div>
-                ))}
-              </div>
+          {overdueCount > 0 && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-3 mb-4 text-sm text-red-800">
+              <strong>{overdueCount} overdue</strong>
+              {selectedDateStr === today ? (
+                <span> · Included in To Do and In Progress</span>
+              ) : (
+                <button className="ml-2 underline" onClick={() => showBoard(new Date())}>
+                  View all on today’s board
+                </button>
+              )}
             </div>
           )}
 
@@ -828,6 +816,11 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
           <button onClick={() => onEdit(task)} className="text-left w-full">
             <p className={`text-sm font-medium leading-tight line-clamp-2 ${isDone ? "line-through text-black/40" : "text-black"}`}>{task.title}</p>
           </button>
+          {task.dueDate && isOverdue(task) && (
+            <span className="inline-block mt-1 rounded-full bg-red-50 text-red-800 px-2 py-0.5 text-xs font-medium">
+              Overdue · {taskDay(task.dueDate)} {taskTime(task.dueDate)}
+            </span>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-1 mt-2.5">
             <div className="flex items-center gap-1.5">
               {task.hours && <span className="text-[11px] text-black/35">{Math.round(task.hours * 60)} min</span>}

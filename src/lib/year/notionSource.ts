@@ -53,7 +53,7 @@ function statusOptions(column: Column) {
   return options.flatMap((option) => {
     const group = groups.find((g) => g.option_ids.includes(option.id))?.name;
     if (!group || !["To-do", "In progress", "Complete"].includes(group)) return [];
-    return [{ name: option.name, done: group === "Complete" }];
+    return [{ name: option.name, done: group === "Complete", inProgress: group === "In progress" }];
   });
 }
 

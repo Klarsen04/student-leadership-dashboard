@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CLASSES, type ClassBlock, dayKey, validDay, taskBlock, taskDay, taskHref, deadline } from "@/lib/schedule";
+import { CLASSES, type ClassBlock, dayKey, validDay, taskBlock, taskDay, taskHref, deadline, isOverdue } from "@/lib/schedule";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
 import { exportSchedule } from "@/lib/calendarExport";
 import type { EngineEvent as CalendarEvent } from "@/components/calendar/engines/types";
@@ -460,10 +460,11 @@ export default function CalendarPage() {
   // Task sidebar data
   const taskGroups = useMemo(() => {
     const now = new Date();
-    const today: Task[] = [], tomorrow: Task[] = [], thisWeek: Task[] = [], later: Task[] = [];
+    const overdue: Task[] = [], today: Task[] = [], tomorrow: Task[] = [], thisWeek: Task[] = [], later: Task[] = [];
     if (sidebar) tasks.filter((t) => t.status !== "done" && t.dueDate).forEach((t) => {
       const d = deadline(t.dueDate);
-      if (isDateToday(d)) today.push(t);
+      if (isOverdue(t, +now)) overdue.push(t);
+      else if (isDateToday(d)) today.push(t);
       else if (isTomorrow(d)) tomorrow.push(t);
       else if (isThisWeek(d, { weekStartsOn: 1 }) && d > now) thisWeek.push(t);
       else if (d > now) later.push(t);
@@ -471,7 +472,7 @@ export default function CalendarPage() {
     const done = tasks.filter((t) => t.status === "done").length;
     const total = tasks.length;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-    return { today, tomorrow, thisWeek, later, pct, done };
+    return { overdue, today, tomorrow, thisWeek, later, pct, done };
   }, [tasks, sidebar]);
 
   const streak = useMemo(() => {
@@ -854,20 +855,23 @@ export default function CalendarPage() {
               </motion.div>
             </div>
             {[
+              { label: "Overdue", items: taskGroups.overdue },
               { label: "Today", items: taskGroups.today },
               { label: "Tomorrow", items: taskGroups.tomorrow },
               { label: "This Week", items: taskGroups.thisWeek },
               { label: "Later", items: taskGroups.later },
             ].map(({ label, items }) => items.length > 0 && (
               <div key={label} className="mb-3">
-                <p className="text-[10px] uppercase tracking-wider font-semibold text-black/40 mb-1">{label}</p>
+                <p className={`text-[10px] uppercase tracking-wider font-semibold mb-1 ${label === "Overdue" ? "text-red-700" : "text-black/40"}`}>{label}</p>
                 {items.slice(0, 4).map((t) => (
                   <Link key={t.id} href={taskHref(t.id,t.dueDate)} className="flex items-start gap-1.5 py-1 hover:underline">
                     <div className="w-3 h-3 rounded-full border border-black/20 mt-0.5 shrink-0" />
                     <span className="text-xs text-black/70 leading-tight">{t.title}</span>
                   </Link>
                 ))}
-                {items.length > 4 && <p className="text-[10px] text-black/30">+{items.length - 4} more</p>}
+                {items.length > 4 && (label === "Overdue"
+                  ? <Link href={"/tasks?date=" + dayKey(new Date())} className="text-xs text-red-700 underline">View all {items.length} overdue</Link>
+                  : <p className="text-[10px] text-black/30">+{items.length - 4} more</p>)}
               </div>
             ))}
 

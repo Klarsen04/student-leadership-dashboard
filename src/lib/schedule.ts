@@ -29,6 +29,10 @@ export const taskDay = (s: string) => (dateOnly(s) ? s.slice(0, 10) : dayKey(new
 export const taskTime = (s: string) => (dateOnly(s) ? "" : clock(new Date(s)));
 export const deadline = (s: string) =>
   dateOnly(s) ? new Date(s.slice(0, 10) + "T23:59:59.999") : new Date(s);
+export function isOverdue(task: { status: string; dueDate?: string | null }, now = Date.now()) {
+  return task.status !== "done" && !!task.dueDate && deadline(task.dueDate).getTime() < now;
+}
+
 export function taskInstant(day: string, time: string) {
   if (!day || !time) return day;
   const iso = new Date(day + "T" + time).toISOString();
@@ -56,7 +60,7 @@ export function taskBlock(t: DueTask): EngineEvent {
   const start = allDay ? new Date(taskDay(due) + "T00:00") : new Date(due);
   return {
     id: "task_" + t.id,
-    title: t.title,
+    title: isOverdue(t) ? "Overdue · " + t.title : t.title,
     category: "Personal",
     role: t.role || "",
     description: t.description || undefined,

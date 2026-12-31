@@ -95,10 +95,14 @@ const normalize = (s) =>
     .toLowerCase()
     .replace(/\s+/g, " ");
 
-function completion(value, options) {
-  const option = options?.find((x) => x.name === value);
-  if (option) return option.done;
+function readStatus(value, options) {
   const label = normalize(value);
+  // Missed can belong to Notion's Complete group but still needs attention.
+  if (label === "missed") return "missed";
+  if (["doing", "in progress", "in-progress"].includes(label)) return "in_progress";
+  if (["to do", "todo", "to-do"].includes(label)) return "todo";
+  const option = options?.find((x) => x.name === value);
+  if (option) return option.done ? "done" : option.inProgress ? "in_progress" : "todo";
   if (
     [
       "done",
@@ -113,24 +117,18 @@ function completion(value, options) {
       "✅",
     ].includes(label)
   )
-    return true;
-  if (
-    [
-      "to do",
-      "todo",
-      "to-do",
-      "open",
-      "not started",
-      "in progress",
-      "incomplete",
-      "no",
-      "false",
-      "unchecked",
-      "0",
-    ].includes(label)
-  )
-    return false;
+    return "done";
+  if (["open", "not started", "incomplete", "no", "false", "unchecked", "0"].includes(label))
+    return "todo";
   return undefined;
+}
+
+// Compare snapshots so editing a title or deadline can't undo a local board move.
+export function taskStatusForSave(item, previous, liveStatus) {
+  if (item.done) return "done";
+  if (item.notionStatus && item.notionStatus !== previous?.notionStatus)
+    return item.notionStatus === "in_progress" ? "in_progress" : "todo";
+  return liveStatus === "in_progress" ? "in_progress" : "todo";
 }
 
 const courseKey = (name) => normalize(name).replace(/[\s_-]+/g, " ");
@@ -192,7 +190,8 @@ export function reviewNotion(table, map, items, courses) {
     const raw = cells[map.link] || "";
     const url = /^https?:\/\//i.test(raw) && raw.length <= 1000 ? raw : "";
     const status = cells[map.status] || "";
-    const remoteDone = completion(status, table.statuses?.[map.status]);
+    const remoteStatus = readStatus(status, table.statuses?.[map.status]);
+    const remoteDone = remoteStatus === undefined ? undefined : remoteStatus === "done";
     const row = {
       index,
       pageId,
@@ -225,11 +224,21 @@ export function reviewNotion(table, map, items, courses) {
     const missingCourse = subject && !before?.course && !before?.notionCourse;
     const changedCourse =
       subject && before?.notionCourse && normalize(subject) !== normalize(before.notionCourse);
-    const statusChanged = remoteDone !== undefined && before?.notionDone !== remoteDone;
-    const done =
-      statusChanged && (remoteDone || before?.notionDone === true) ? remoteDone : !!before?.done;
+    const statusChanged =
+      remoteStatus !== undefined &&
+      (before?.notionStatus !== remoteStatus || before?.notionDone !== remoteDone);
+    // Older imports tracked only completion. Preserve local checks when first
+    // establishing a To Do snapshot, unless Notion explicitly reopened the task.
+    const keepLocalCheck =
+      remoteStatus === "todo" &&
+      (!before?.notionStatus || before.notionStatus === "todo") &&
+      !before?.notionDone;
+    const done = statusChanged && !keepLocalCheck ? remoteDone : !!before?.done;
+    const statusFields = statusChanged
+      ? { notionStatus: remoteStatus, notionDone: remoteDone, done }
+      : {};
     const metadata = {
-      ...(remoteDone === undefined ? {} : { notionDone: remoteDone, done }),
+      ...statusFields,
       ...(subject ? { notionCourse: subject } : {}),
     };
     if (linked && (missingCourse || statusChanged)) {
@@ -238,7 +247,7 @@ export function reviewNotion(table, map, items, courses) {
         subject: missingCourse ? subject : "",
         entry: {
           ...before,
-          ...(statusChanged ? { notionDone: remoteDone, done } : {}),
+          ...statusFields,
           ...(missingCourse ? { notionCourse: subject, course: course?.id || "" } : {}),
         },
       });
@@ -258,6 +267,7 @@ export function reviewNotion(table, map, items, courses) {
         before.date !== due.date ||
         (before.time || "") !== due.time ||
         assign ||
+        (!linked && statusChanged) ||
         done !== !!before.done ||
         (url && url !== before.link) ||
         (pageId && !before.notionId)
