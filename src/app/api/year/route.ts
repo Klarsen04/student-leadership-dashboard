@@ -119,12 +119,13 @@ export async function GET(request: Request) {
   if (!userId) return problem("Sign in first.", 401);
   const row = await prisma.userData.findUnique({ where: { userId_scope_key: where(userId) } });
   const doc = parse(row?.value);
-  // Include the edges in every timezone. The client trims to its local year.
+  // Cover the six adjacent days of a week and the seven-day exam lookahead.
+  // Include an extra day on each end for the user's local time zone.
   const requested = Number(new URL(request.url).searchParams.get("year"));
   const year =
     Number.isInteger(requested) && requested >= 1900 && requested <= 9998 ? requested : 2027;
-  const start = new Date(Date.UTC(year, 0, 0));
-  const end = new Date(Date.UTC(year + 1, 0, 2));
+  const start = new Date(Date.UTC(year, 0, -6));
+  const end = new Date(Date.UTC(year + 1, 0, 15));
   const ids = doc?.data.items.map((x) => x.id) || [];
   const [tasks, events] = await Promise.all([
     prisma.task.findMany({

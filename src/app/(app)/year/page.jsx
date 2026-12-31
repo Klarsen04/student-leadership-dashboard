@@ -7,7 +7,7 @@ import { serializeItem, mergeLinks } from "@/lib/year/links";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CLASSES, scheduleItems, validDay, isOverdue, taskInstant } from "@/lib/schedule";
+import { CLASSES, scheduleItems, plannerDate, isOverdue, taskInstant } from "@/lib/schedule";
 import { classOccurrences } from "@/components/calendar/engines/classEvents";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
@@ -50,7 +50,6 @@ import {
   tones,
   day,
   add,
-  initial,
   month,
   weeks,
   fmt,
@@ -433,7 +432,7 @@ export default function Home() {
     target = params.get("date"),
     scale = params.get("mode");
   const page = Object.hasOwn(screenType, section) ? section : "Dashboard";
-  const date = validDay(target) ? target : initial(today);
+  const date = plannerDate(target, today);
   const mode = ["Year", "Month", "Week"].includes(scale) ? scale : "Month";
   const unscheduled = useRef([]);
   const [toast, setToast] = useState(""),
@@ -454,7 +453,9 @@ export default function Home() {
     return () => window.removeEventListener("popstate", close);
   }, []);
   function navigate(section, nextDate, scale) {
-    const url = "/year?" + new URLSearchParams({ section, date: nextDate, mode: scale });
+    const query = new URLSearchParams({ section, mode: scale });
+    if (nextDate !== today) query.set("date", nextDate);
+    const url = "/year?" + query;
     if (section !== page) window.history.pushState(null, "", url);
     else window.history.replaceState(null, "", url);
   }
@@ -613,12 +614,15 @@ export default function Home() {
   }
   const { courses, files, goals, habits, notes, weekStart } = data;
   const items = useMemo(() => {
-    const start = new Date(year + "-01-01T00:00");
-    const meetings = classOccurrences(classes, start, 366);
+    // Include adjacent days for calendar weeks and the study lookahead.
+    const from = add(year + "-01-01", -6);
+    const through = add(year + "-12-31", 13);
+    const days = (Date.parse(through) - Date.parse(from)) / 86400000 + 1;
+    const meetings = classOccurrences(classes, day(from), days);
     const linked = new Set(data.items.map((x) => x.id));
     return [
       ...data.items,
-      ...scheduleItems(feed.tasks, [...feed.events, ...meetings], linked, year),
+      ...scheduleItems(feed.tasks, [...feed.events, ...meetings], linked, year, { from, through }),
     ];
   }, [data.items, classes, year, feed]);
   async function checkItem(x) {
@@ -699,7 +703,7 @@ export default function Home() {
       <>
         <div className="banner">
           <div>
-            <h1>{name[0] ? "Hello, " + name[0] + "!" : "Hello, 2027!"}</h1>
+            <h1>{name[0] ? "Hello, " + name[0] + "!" : "Hello, " + year + "!"}</h1>
             <p>
               {ic(CalendarDays, 18)}
               {longDay(date)}
@@ -1446,7 +1450,7 @@ export default function Home() {
             ) : page === "Calendar" ? (
               calendar()
             ) : page === "Study" ? (
-              <Study {...{ items, data, date, busy, go, save, edit }} ready={classesReady} />
+              <Study {...{ items, data, date, today, busy, go, save, edit }} ready={classesReady} />
             ) : page === "Notion" ? (
               <NotionImport
                 {...{ items, data, busy, go, save }}

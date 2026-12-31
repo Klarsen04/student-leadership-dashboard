@@ -14,12 +14,56 @@ import {
   sum,
   weeks,
 } from "../src/lib/year/planner.ts";
+import { dayKey, plannerDate, scheduleItems } from "../src/lib/schedule.ts";
+import { suggestStudy } from "../src/lib/year/study.js";
 import { allTasks } from "../src/lib/year/allTasks.ts";
 
-test("starts blank on January 1 ahead of the year", () => {
+test("the planner opens on the local day and respects explicit dates", () => {
+  for (const today of ["2026-12-31", "2027-01-01", "2027-03-15", "2028-02-29"]) {
+    assert.equal(plannerDate(null, today), today);
+    assert.equal(plannerDate("2027-02-29", today), today);
+    assert.equal(plannerDate("2027-10-07", today), "2027-10-07");
+  }
+  assert.equal(plannerDate(null), dayKey(new Date()));
+  for (const value of Object.values(empty)) if (Array.isArray(value)) assert.equal(value.length, 0);
+});
+test("study weeks crossing New Year see January meetings, exams and busy periods", () => {
+  const start = "2026-12-31",
+    through = add(start, 13);
+  const events = [
+    {
+      id: "class:cs:2027-01-04",
+      title: "Lecture",
+      startTime: "2027-01-04T14:00",
+      endTime: "2027-01-04T15:00",
+    },
+    {
+      id: "duty",
+      role: "RA",
+      title: "Duty",
+      startTime: "2027-01-04T17:00",
+      endTime: "2027-01-04T18:00",
+    },
+  ];
+  const tasks = [
+    { id: "quiz", title: "Math quiz", status: "todo", priority: "medium", dueDate: "2027-01-08" },
+  ];
+  const items = scheduleItems(tasks, events, new Set(), "2026", { from: start, through });
+  assert.equal(items.length, 3);
+  const { proposals } = suggestStudy(
+    items,
+    { start, from: "17:00", to: "21:00", duration: 45, days: [0, 1, 2, 3, 4, 5, 6], limit: 2 },
+    new Date(start + "T12:00")
+  );
+  const review = proposals.find((x) => x.title === "Review · Lecture");
+  assert.equal(review.date, "2027-01-04");
+  assert.equal(review.time, "18:15");
+  assert.ok(proposals.some((x) => x.title === "Recall · Math quiz"));
+  assert.ok(proposals.every((x) => x.date >= start && x.date <= add(start, 6)));
+});
+test("the meal planner keeps its original opening range", () => {
   assert.equal(initial("2026-12-29"), "2027-01-01");
   assert.equal(initial("2027-03-15"), "2027-03-15");
-  for (const value of Object.values(empty)) if (Array.isArray(value)) assert.equal(value.length, 0);
 });
 test("both week start options cover all 365 days", () => {
   for (const start of [0, 1]) {
