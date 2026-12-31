@@ -10,6 +10,7 @@ import {
   Search,
   Table2,
 } from "lucide-react";
+import { isOverdue, taskInstant } from "@/lib/schedule";
 import { uid, hm, fmt } from "@/lib/year/planner";
 import { csvTable, defaultMap, reviewNotion, applyNotion } from "@/lib/year/notion";
 
@@ -84,6 +85,11 @@ function AssignmentRow({ row, checked, toggle, go }) {
       <td className="notionPoints">{points ? points + " pts" : "—"}</td>
       <td className="notionState">
         <span data-done={remoteDone}>{status || "No status"}</span>
+        {due &&
+          isOverdue({
+            status: (linked ? before.done : remoteDone) ? "done" : "todo",
+            dueDate: taskInstant(due.date, due.time),
+          }) && <small className="late">Overdue</small>}
         {differs && <small>{before.done ? "Done in Leadora" : "Open in Leadora"}</small>}
       </td>
       <td className="notionLinks">
@@ -359,7 +365,7 @@ export default function NotionImport({
           <>
             <p>
               {live
-                ? "Done syncs from Notion. Select new assignments and deadline changes to import."
+                ? "Task status syncs from Notion. Select new assignments and deadline changes to import."
                 : "Review the selected rows before importing. Live sync is paused for this preview."}
             </p>
             <details className="notionColumns" open={needsColumns}>

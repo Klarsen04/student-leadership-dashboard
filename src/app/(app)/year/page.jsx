@@ -7,7 +7,7 @@ import { serializeItem, mergeLinks } from "@/lib/year/links";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CLASSES, scheduleItems, validDay } from "@/lib/schedule";
+import { CLASSES, scheduleItems, validDay, isOverdue, taskInstant } from "@/lib/schedule";
 import { classOccurrences } from "@/components/calendar/engines/classEvents";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
@@ -351,12 +351,19 @@ function DayStrip({ dates, selected, set, items, today }) {
     </div>
   );
 }
-function ItemList({ items, edit, update, courses, today, dates = false }) {
+function plannerOverdue(x) {
+  return (
+    !x.done &&
+    ["Task", "Assignment"].includes(x.kind) &&
+    isOverdue({ status: "todo", dueDate: taskInstant(x.until || x.date, x.time) })
+  );
+}
+function ItemList({ items, edit, update, courses, dates = false }) {
   return (
     <div className="list">
       {items.map((x) => {
         const c = courses.find((y) => y.id === x.course),
-          late = (x.until || x.date) < today && !x.done && ["Task", "Assignment"].includes(x.kind);
+          late = plannerOverdue(x);
         return (
           <div className={"item " + (x.done ? "done" : "")} key={x.id}>
             {x.source && x.source !== "tasks" ? (
@@ -854,6 +861,7 @@ export default function Home() {
                           (x.done ? " done" : "")
                         }
                       >
+                        {plannerOverdue(x) && "Overdue · "}
                         {x.title}
                       </span>
                     ))}

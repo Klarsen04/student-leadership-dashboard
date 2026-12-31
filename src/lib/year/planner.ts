@@ -12,6 +12,7 @@ export type Item = {
   link?: string;
   notionId?: string;
   notionDone?: boolean;
+  notionStatus?: "todo" | "in_progress" | "missed" | "done";
   notionCourse?: string;
   studyRef?: string;
   done?: boolean;
