@@ -16,8 +16,10 @@ For direct transfer, set the server environment variable `INSTACART_API_KEY` to 
 
 1. Continue using [Notion Assignment Import](https://github.com/JamesNZL/notion-assignment-import) to export assignments from Canvas to Notion.
 2. Open **2027 Planner → Academics → Notion**. Select the extracted CSV from a Notion export or click **Refresh from Notion** if connected.
-3. Check the title and due date columns, including the correct time zone. Assign optional course and Canvas URL columns. US numeric dates are interpreted as month/day/year. For a date range Leadora uses the end. Use a dedicated due date property if available.
+3. Check the assignment names, courses and local deadlines. Open **Match columns** to override the detected fields. **Due** takes priority over **Date Span**. If a row has an empty **Due** and a full range, the preview marks the end date as **From Date Span**. For a range, Leadora always uses the end. Numeric dates use month/day/year. Points and Notion status are for review only.
 4. Inspect the preview. New assignments start selected. Changes to an existing deadline or name require explicit selection. Importing writes to Assignments, Tasks and both calendar views. Refresh after the next extension export. This is a one-way, user-initiated import. It never writes back to Notion or removes assignments absent from the source.
+
+Open **Skipped assignments** to see rows that are already saved, repeated or missing a usable title or deadline. If the source only shows a title column, check that the original assignments data source is shared with the connection. No public page is required.
 
 The API matches by Notion page ID. CSV updates need a stable Canvas URL. Without either, same-name same-day matches are skipped unless the courses are known to differ. If a due date changed and no stable ID is available, edit the original in Leadora or deselect the proposed duplicate. CSV previews run locally. Use an unzipped file with column headings under 3 MB and a maximum of 1,500 rows.
 
@@ -34,7 +36,7 @@ The API matches by Notion page ID. CSV updates need a stable Canvas URL. Without
 | `NOTION_DATA_SOURCE_ID` | Assignment data source ID |
 | `NOTION_TOKEN` | Internal connection token with read access |
 
-Only the matching Leadora user can query that source. Other accounts can import their own CSV. Remove the variables and revoke the connection in Notion to disconnect. Imported items remain in Leadora.
+The server reads the data source schema and explicitly requests the supported fields on each query page. [Notion API version 2026-12-01](https://developers.notion.com/guides/get-started/upgrade-guide-2026-12-01) otherwise returns just the title. Only the matching Leadora user can query that source. Other accounts can import their own CSV. Remove the variables and revoke the connection in Notion to disconnect. Imported items remain in Leadora.
 
 ## Schedule study sessions
 
