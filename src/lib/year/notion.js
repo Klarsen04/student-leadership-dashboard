@@ -38,12 +38,24 @@ export function defaultMap(headers, types = []) {
     }
     return -1;
   }
+  const completion = find(
+    "done",
+    "completed",
+    "complete",
+    "is complete",
+    "is done",
+    "finished",
+    "status",
+    "completion",
+    "state"
+  );
   return {
+    status: completion >= 0 ? completion : types.indexOf("status"),
     title: types.includes("title")
       ? types.indexOf("title")
       : find("assignment", "name", "title", "assignment name", "task"),
     due: find("due date", "due", "deadline", "due at", "date span", "date"),
-    course: find("course", "course code", "class", "subject"),
+    course: find("course", "course name", "class", "subject", "course code"),
     link: find("url", "canvas url", "link", "assignment url", "canvas link"),
   };
 }
@@ -82,106 +94,259 @@ const normalize = (s) =>
     .trim()
     .toLowerCase()
     .replace(/\s+/g, " ");
+
+function completion(value, options) {
+  const option = options?.find((x) => x.name === value);
+  if (option) return option.done;
+  const label = normalize(value);
+  if (
+    [
+      "done",
+      "complete",
+      "completed",
+      "finished",
+      "yes",
+      "true",
+      "checked",
+      "1",
+      "✓",
+      "✅",
+    ].includes(label)
+  )
+    return true;
+  if (
+    [
+      "to do",
+      "todo",
+      "to-do",
+      "open",
+      "not started",
+      "in progress",
+      "incomplete",
+      "no",
+      "false",
+      "unchecked",
+      "0",
+    ].includes(label)
+  )
+    return false;
+  return undefined;
+}
+
+const courseKey = (name) => normalize(name).replace(/[\s_-]+/g, " ");
+function courseTerm(subject) {
+  const match = subject.match(/\b(20\d{2})[- ]?(FA(?:LL)?|SP(?:RING)?|SU(?:MMER)?|WI(?:NTER)?)\b/i);
+  if (!match) return "";
+  const season = { fa: "Fall", sp: "Spring", su: "Summer", wi: "Winter" }[
+    match[2].slice(0, 2).toLowerCase()
+  ];
+  return season + " " + match[1];
+}
+
+function matchCourse(courses, subject) {
+  if (!subject) return;
+  const key = courseKey(subject);
+  const term = courseTerm(subject);
+  const eligible = courses.filter((c) => !term || !c.term || normalize(c.term) === normalize(term));
+  const exact = eligible.filter((c) => [c.code, c.title].some((name) => courseKey(name) === key));
+  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
+  // A Canvas label can include section and semester, e.g. MATH_310-W02-2026FALL.
+  const code = key.match(/^([a-z]{2,10}) ?(\d{2,4}[a-z]?)(?: |$)/);
+  if (!code) return;
+  const simple = code[1] + code[2];
+  const matches = eligible.filter((c) =>
+    [c.code, c.title].some((name) => courseKey(name).replaceAll(" ", "") === simple)
+  );
+  if (matches.length === 1) return matches[0];
+}
+
 export function reviewNotion(table, map, items, courses) {
   const seen = new Set(),
     claimed = new Set();
-  const skippedRows = [];
+  const skippedRows = [],
+    changes = [],
+    sync = [];
   const headers = table.headers.map(column);
-  const span = headers.indexOf("date span");
-  const points = headers.indexOf("points");
-  const status = headers.indexOf("status");
+  const span = headers.indexOf("date span"),
+    points = headers.indexOf("points"),
+    category = headers.indexOf("category");
   const useSpan = ["due", "due date", "deadline", "due at"].includes(headers[map.due]);
-  const changes = [];
-  for (const { cells, pageId } of table.rows) {
+  const byPage = new Map(),
+    byUrl = new Map(),
+    byName = new Map();
+  for (const item of items) {
+    if (!["Task", "Assignment"].includes(item.kind)) continue;
+    const key = item.date + "|" + normalize(item.title);
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key).push(item);
+    if (item.kind !== "Assignment" || item.source) continue;
+    if (item.notionId) byPage.set(item.notionId, item);
+    if (item.link) byUrl.set(item.link, item);
+  }
+  for (const [index, { cells, pageId, pageUrl }] of table.rows.entries()) {
     const title = cells[map.title]?.trim();
     const value = cells[map.due]?.trim();
-    // A single start in Date Span can be an unlock date. Only fall back to a real range end.
     const fromSpan = !value && useSpan && rangeSeparator.test(cells[span] || "");
     const due = notionDue(fromSpan ? cells[span] : value);
-    const subject = cells[map.course]?.trim() || "";
+    const subject = (cells[map.course]?.trim() || "").slice(0, 500);
     const raw = cells[map.link] || "";
     const url = /^https?:\/\//i.test(raw) && raw.length <= 1000 ? raw : "";
-    const preview = {
+    const status = cells[map.status] || "";
+    const remoteDone = completion(status, table.statuses?.[map.status]);
+    const row = {
+      index,
+      pageId,
+      pageUrl,
       title,
       due,
       subject,
       url,
       fromSpan,
       points: cells[points],
-      status: cells[status],
+      category: cells[category],
+      status,
+      remoteDone,
     };
+    const linked = pageId && byPage.get(pageId);
+    const viaUrl = url && byUrl.get(url);
+    const before = linked || (viaUrl && (!pageId || !viaUrl.notionId) ? viaUrl : undefined);
+    const key =
+      pageId || url || [normalize(title), normalize(subject), due?.date, due?.time].join("|");
+    if (seen.has(key) || (before && claimed.has(before.id))) {
+      skippedRows.push({ ...row, reason: "Repeated row" });
+      continue;
+    }
+    seen.add(key);
+    if (before) claimed.add(before.id);
+
+    // Only a stable Notion ID allows automatic changes. Never take a new
+    // deadline, change a local course choice or create an assignment on refresh.
+    const course = matchCourse(courses, subject);
+    const missingCourse = subject && !before?.course && !before?.notionCourse;
+    const changedCourse =
+      subject && before?.notionCourse && normalize(subject) !== normalize(before.notionCourse);
+    const statusChanged = remoteDone !== undefined && before?.notionDone !== remoteDone;
+    const done =
+      statusChanged && (remoteDone || before?.notionDone === true) ? remoteDone : !!before?.done;
+    const metadata = {
+      ...(remoteDone === undefined ? {} : { notionDone: remoteDone, done }),
+      ...(subject ? { notionCourse: subject } : {}),
+    };
+    if (linked && (missingCourse || statusChanged)) {
+      sync.push({
+        before,
+        subject: missingCourse ? subject : "",
+        entry: {
+          ...before,
+          ...(statusChanged ? { notionDone: remoteDone, done } : {}),
+          ...(missingCourse ? { notionCourse: subject, course: course?.id || "" } : {}),
+        },
+      });
+    }
     if (!due || !title || title.length > 500) {
       skippedRows.push({
-        ...preview,
+        ...row,
+        before,
         reason: !due ? "Missing or invalid due date" : "Missing or invalid title",
       });
       continue;
     }
-    const course = courses.find((c) =>
-      [c.code, c.title].some((t) => subject && normalize(t) === normalize(subject))
-    )?.id;
-    const key =
-      pageId || url || [normalize(title), normalize(subject), due.date, due.time].join("|");
-    if (seen.has(key)) {
-      skippedRows.push({ ...preview, reason: "Repeated row" });
+    if (before) {
+      const assign = missingCourse || changedCourse;
+      if (
+        before.title !== title ||
+        before.date !== due.date ||
+        (before.time || "") !== due.time ||
+        assign ||
+        done !== !!before.done ||
+        (url && url !== before.link) ||
+        (pageId && !before.notionId)
+      ) {
+        changes.push({
+          ...row,
+          before,
+          entry: {
+            ...before,
+            title,
+            ...due,
+            ...metadata,
+            course: assign ? course?.id || "" : before.course,
+            notionId: pageId || before.notionId,
+            link: url || before.link,
+          },
+        });
+      } else skippedRows.push({ ...row, before, reason: "Already in Leadora" });
       continue;
     }
-    seen.add(key);
-    const existing = items.find(
-      (x) =>
-        x.kind === "Assignment" &&
-        ((pageId && x.notionId === pageId) || (url && x.link === url && (!pageId || !x.notionId)))
-    );
+    const matches = byName.get(due.date + "|" + normalize(title));
     if (
-      existing &&
-      !existing.source &&
-      (existing.title !== title || existing.date !== due.date || (existing.time || "") !== due.time)
+      matches?.some((x) => {
+        if (x.notionId && pageId && x.notionId !== pageId) return false;
+        if (x.link && url && x.link !== url) return false;
+        if (subject && x.notionCourse) return courseKey(x.notionCourse) === courseKey(subject);
+        return !x.course || !course || x.course === course.id;
+      })
     ) {
-      if (claimed.has(existing.id)) {
-        skippedRows.push({ ...preview, reason: "Repeated row" });
-        continue;
-      }
-      claimed.add(existing.id);
-      changes.push({
-        ...preview,
-        before: existing,
-        entry: {
-          ...existing,
-          title,
-          ...due,
-          notionId: pageId || existing.notionId,
-          link: url || existing.link,
-        },
-      });
-      continue;
-    }
-    if (
-      existing ||
-      items.some(
-        (x) =>
-          ["Task", "Assignment"].includes(x.kind) &&
-          x.date === due.date &&
-          normalize(x.title) === normalize(title) &&
-          (!x.course || !course || x.course === course)
-      )
-    ) {
-      skippedRows.push({ ...preview, reason: "Already in Leadora" });
+      skippedRows.push({ ...row, reason: "Already in Leadora" });
       continue;
     }
     changes.push({
-      ...preview,
+      ...row,
       entry: {
         title,
         ...due,
         kind: "Assignment",
         notionId: pageId,
         link: url,
-        course: course || "",
-        detail: subject ? ("Course · " + subject).slice(0, 500) : "",
+        course: course?.id || "",
+        detail: subject ? "Course · " + subject : "",
         priority: "Medium",
         done: false,
+        ...metadata,
       },
     });
   }
-  return { changes, skipped: skippedRows.length, skippedRows };
+  return { changes, skipped: skippedRows.length, skippedRows, sync };
+}
+
+// Create courses only for the rows being saved, reusing them across the batch.
+export function applyNotion(data, rows, uid) {
+  const courses = [...data.courses],
+    created = new Map(),
+    updates = new Map(),
+    fresh = [];
+  for (const { before, entry, subject } of rows) {
+    const next = { ...entry };
+    if (
+      subject &&
+      !next.course &&
+      next.notionCourse === subject &&
+      before?.notionCourse !== subject
+    ) {
+      let course = created.get(courseKey(subject)) || matchCourse(courses, subject);
+      if (!course) {
+        course = {
+          id: uid(),
+          title: subject,
+          term: courseTerm(subject),
+          code: "",
+          color: ["purple", "blue", "green", "peach", "pink"][courses.length % 5],
+        };
+        courses.push(course);
+        created.set(courseKey(subject), course);
+      }
+      next.course = course.id;
+    }
+    if (before) {
+      if (
+        subject &&
+        before.notionCourse &&
+        before.detail === "Course · " + before.notionCourse &&
+        next.notionCourse === subject
+      )
+        next.detail = "Course · " + subject;
+      updates.set(before.id, next);
+    } else fresh.push({ ...next, id: uid() });
+  }
+  return { courses, items: [...data.items.map((x) => updates.get(x.id) || x), ...fresh] };
 }

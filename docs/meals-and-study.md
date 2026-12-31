@@ -15,11 +15,20 @@ For direct transfer, set the server environment variable `INSTACART_API_KEY` to 
 ## Bring Canvas assignments over through Notion
 
 1. Continue using [Notion Assignment Import](https://github.com/JamesNZL/notion-assignment-import) to export assignments from Canvas to Notion.
-2. Open **2027 Planner → Academics → Notion**. Select the extracted CSV from a Notion export or click **Refresh from Notion** if connected.
-3. Check the assignment names, courses and local deadlines. Open **Match columns** to override the detected fields. **Due** takes priority over **Date Span**. If a row has an empty **Due** and a full range, the preview marks the end date as **From Date Span**. For a range, Leadora always uses the end. Numeric dates use month/day/year. Points and Notion status are for review only.
-4. Inspect the preview. New assignments start selected. Changes to an existing deadline or name require explicit selection. Importing writes to Assignments, Tasks and both calendar views. Refresh after the next extension export. This is a one-way, user-initiated import. It never writes back to Notion or removes assignments absent from the source.
+2. Open **2027 Planner → Academics → Notion**. The private assignment table loads automatically. Search by title or course, filter by course or completion, or use **To import** to see pending changes. Use the **Notion** and **Canvas** links to open the original pages.
+3. Check due dates in your local time zone. **Due** takes priority over **Date Span**. If Due is empty and a full range exists, Leadora uses the end of the range. Numeric dates use month/day/year.
+4. Choose which visible rows to save and select **Import**. New work starts selected. Changes to an existing title, deadline or course assignment require review. Leadora stores the assignment and its linked task together. **Calendar** on a linked row shows the saved deadline in the planner. The main calendar shows open tasks. Completed work stays visible under **Assignments → Done** and on the planner calendar.
+5. **View assignments** includes completed work. Under **Courses**, Leadora uses the course label provided by Notion, reuses a matching course where possible and creates missing ones. If the source contains only a code, you can edit the course name in Leadora.
 
-Open **Skipped assignments** to see rows that are already saved, repeated or missing a usable title or deadline. If the source only shows a title column, check that the original assignments data source is shared with the connection. No public page is required.
+### What refresh changes
+
+Open **Notion** or **Assignments** to update tasks previously linked by Notion page ID. While either tab is active, Leadora also checks on return and roughly once per minute. **Refresh from Notion** checks immediately. This is one-way. Leadora never writes to Notion and never deletes assignments that disappear from the source.
+
+A refreshed assignment can receive a missing course and a changed completion state, even if the title and due date stayed the same. Notion status groups and common completion labels are supported. A dedicated Done or Completed checkbox takes precedence over Status. Unchanged Notion status preserves a local check or uncheck. On the first refresh, Leadora keeps older local completions if Notion says the assignment is open. Marking a previously completed assignment open again in Notion reopens the linked task on the next refresh.
+
+### Manual preview
+
+Choose **Match columns** for alternate fields or **Choose Notion CSV** to use an unzipped export. These previews pause automatic syncing until the next live refresh. Only selected changes are saved. Points are shown for reference. If the source only shows titles, verify that the connection can read the original assignments data source. The database can stay private.
 
 The API matches by Notion page ID. CSV updates need a stable Canvas URL. Without either, same-name same-day matches are skipped unless the courses are known to differ. If a due date changed and no stable ID is available, edit the original in Leadora or deselect the proposed duplicate. CSV previews run locally. Use an unzipped file with column headings under 3 MB and a maximum of 1,500 rows.
 
