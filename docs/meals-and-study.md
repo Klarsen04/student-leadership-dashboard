@@ -1,0 +1,49 @@
+# Weekly meals and study planning
+
+The new features use the existing account settings, calendar, task and year planner tables. No additional schema migration is needed on a current Leadora installation. No sample meals or events are added to user accounts.
+
+## Plan meals
+
+Open **Meal planner** from the sidebar, or **More → Meal planner** on a phone. Choose a week and number of servings. Check pantry ingredients when you have enough of them for the week. Select appliances and any ingredients to avoid. Use **Only use what I have** to leave unmatched slots open. Otherwise the planner favors pantry matches and puts missing items on the list.
+
+Choose **Plan my week** to fill breakfast, lunch and dinner. Select a dish to see the recipe, favorite it, remove it or swap it. Pin meals you want to keep when replanning. A pin that conflicts with new filters is replaced. Replanning changes the selected week immediately. Prep times are estimates. Check sauce and seasoning labels directly for allergens.
+
+The grocery list combines recipe amounts by ingredient, scales with servings and lets you add extras. Mark off what you already picked up. **Copy list** works without an API key. **Send to Instacart** sends only unchecked names, quantities and units to create a shopping list. Review matches, package sizes, substitutions and pricing on Instacart. Leadora never places orders.
+
+For direct transfer, set the server environment variable `INSTACART_API_KEY` to an approved production key for the [Instacart Developer Platform](https://docs.instacart.com/developer_platform_api/api/products/create_shopping_list_page/) and redeploy. Leave it unset for manual shopping. It is a deployment credential shared by signed-in users. Check provider quotas before opening access broadly.
+
+## Bring Canvas assignments over through Notion
+
+1. Continue using [Notion Assignment Import](https://github.com/JamesNZL/notion-assignment-import) to export assignments from Canvas to Notion.
+2. Open **2027 Planner → Academics → Notion**. Select the extracted CSV from a Notion export or click **Refresh from Notion** if connected.
+3. Check the title and due date columns, including the correct time zone. Assign optional course and Canvas URL columns. US numeric dates are interpreted as month/day/year. For a date range Leadora uses the end. Use a dedicated due date property if available.
+4. Inspect the preview. New assignments start selected. Changes to an existing deadline or name require explicit selection. Importing writes to Assignments, Tasks and both calendar views. Refresh after the next extension export. This is a one-way, user-initiated import. It never writes back to Notion or removes assignments absent from the source.
+
+The API matches by Notion page ID. CSV updates need a stable Canvas URL. Without either, same-name same-day matches are skipped unless the courses are known to differ. If a due date changed and no stable ID is available, edit the original in Leadora or deselect the proposed duplicate. CSV previews run locally. Use an unzipped file with column headings under 3 MB and a maximum of 1,500 rows.
+
+### Optional direct refresh for one account
+
+1. Create a private [Notion connection](https://developers.notion.com/) with read content access and share only the assignments database with it. Use a dedicated source, since the [query endpoint](https://developers.notion.com/reference/query-a-data-source) reads all rows, including those hidden by a view.
+2. In the database settings use **Manage data sources** to copy the data source ID. A database URL or view ID will not work.
+3. While signed in to the intended Leadora account, click **Refresh from Notion** before setup to see your Leadora user ID.
+4. Set the following server-only environment variables on the intended deployment and redeploy. Keep all tokens out of Git, client bundles and chat. Use separate test credentials and a test database if enabling an integration on a preview.
+
+| Variable | Value |
+| --- | --- |
+| `NOTION_OWNER_USER_ID` | Exact internal Leadora user ID from step 3 |
+| `NOTION_DATA_SOURCE_ID` | Assignment data source ID |
+| `NOTION_TOKEN` | Internal connection token with read access |
+
+Only the matching Leadora user can query that source. Other accounts can import their own CSV. Remove the variables and revoke the connection in Notion to disconnect. Imported items remain in Leadora.
+
+## Schedule study sessions
+
+Upload a syllabus under **Academics → Syllabi**, review extracted dates and select which assignments to save. Scans may need manual entry. Add class meetings with their times in Calendar or **Academics → Study → Add class time**. Use **Add test** with a title containing test, quiz, exam, midterm or final and enter the date and time. A timed deadline with no end time reserves an hour. Use a calendar event with start and end times for a longer exam.
+
+In **Study**, select the first day of a seven-day window, available days, free hours, session duration and daily cap. Review proposals, uncheck any you want to skip and choose **Schedule**. Proposals include practice before tests, assignment work and class reviews. They leave ten minutes around timed commitments and skip past slots. Saved sessions are ordinary calendar events. If you move a deadline or change availability, review previously saved blocks and move or delete them as needed. This planner does not automatically move accepted events.
+
+## Regression checks
+
+Use Node 24 and run `npm test`, `npm run lint`, and `npm run build`. Run tests with `TZ=America/New_York` and `TZ=Asia/Tokyo` when changing dates.
+
+On an isolated database, sign in to the same account twice. Create a meal plan, pin and swap a dish, add and check groceries and reopen it. Import a two-row CSV twice and confirm only two tasks appear. Add a timed class and overnight duty, then preview and accept study blocks. Reopen Study and check that accepted stages are not proposed again. Verify a second account has its own empty planner.

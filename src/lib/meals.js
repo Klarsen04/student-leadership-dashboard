@@ -385,10 +385,16 @@ export function shopping(p, w) {
           amounts.set(name, (amounts.get(name) || 0) + qty * w.portions);
       }
   }
+  const manual = w.extra.filter(
+    (x) => !amounts.has(x.name) || (units[x.name] || "each") !== x.unit
+  );
+  for (const x of w.extra) {
+    if (!manual.includes(x)) amounts.set(x.name, amounts.get(x.name) + x.quantity);
+  }
   return [...amounts]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, quantity]) => ({ name, quantity, unit: units[name] || "each" }))
-    .concat(w.extra);
+    .concat(manual);
 }
 export const amount = ({ quantity, unit }) =>
   quantity + (unit === "each" ? "" : " " + unit + (quantity > 1 ? "s" : ""));

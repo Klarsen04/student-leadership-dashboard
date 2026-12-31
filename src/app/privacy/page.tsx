@@ -3,7 +3,7 @@ export default function PrivacyPage() {
     <div className="min-h-screen py-16 px-4">
       <div className="max-w-2xl mx-auto prose dark:prose-invert prose-headings:text-foreground prose-p:text-muted-foreground prose-li:text-muted-foreground prose-a:text-purple-500">
         <h1>Privacy Policy</h1>
-        <p className="text-muted-foreground">Last updated: June 28, 2026</p>
+        <p className="text-muted-foreground">Last updated December 30, 2026</p>
 
         <p>
           Student Leadership OS (&quot;we,&quot; &quot;our,&quot; or &quot;the app&quot;) is committed to
@@ -26,6 +26,14 @@ export default function PrivacyPage() {
           <li>Your name, email address, and profile picture</li>
           <li>OAuth tokens to maintain your session</li>
         </ul>
+
+        <h3>Meal and study planning</h3>
+        <p>
+          We save your meal plans, pantry selections, groceries and study preferences with your
+          account. Notion CSV previews are processed in your browser. If you use Refresh from
+          Notion, our server reads the connected assignments table for your preview. Only the
+          assignments you approve are saved to your planner.
+        </p>
 
         <h3>Google Calendar data</h3>
         <p>
@@ -50,11 +58,13 @@ export default function PrivacyPage() {
 
         <h2>Data Sharing</h2>
         <p>
-          We do not sell, rent, trade, or otherwise share your personal information with
-          third parties. Your data is only accessed by the services required to operate
-          the app:
+          We do not sell, rent or trade your personal information. The following services
+          support the app and the optional features you choose to use.
         </p>
         <ul>
+          <li><strong>Notion</strong> — reads assignments when you request a refresh</li>
+          <li><strong>Instacart</strong> — receives unchecked grocery names, amounts and units
+          when you request a connected shopping list. Checkout happens on Instacart.</li>
           <li><strong>Vercel</strong> — hosting and deployment</li>
           <li><strong>Google OAuth</strong> — authentication (if you choose Google sign-in)</li>
         </ul>
@@ -135,7 +145,7 @@ export default function PrivacyPage() {
         <p>
           If you have questions about this Privacy Policy or wish to exercise your data
           rights, contact us at:{" "}
-          <a href="mailto:studentleadershipdashboard@gmail.com">studentleadershipdashboard@gmail.com</a>
+          <a className="[overflow-wrap:anywhere]" href="mailto:studentleadershipdashboard@gmail.com">studentleadershipdashboard@gmail.com</a>
         </p>
       </div>
     </div>

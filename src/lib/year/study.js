@@ -108,9 +108,28 @@ export function suggestStudy(items, config, now = new Date()) {
         !tried.has(row.date) &&
         available(row) !== null
     ).length;
+    const scheduled = items.filter((t) => t.studyRef?.startsWith(x.id + "/"));
     const pending = ready.filter((t) => !used.has(x.id + "/" + t.i));
     for (let n = count; n < pending.length; n++) missed.push(x.title);
-    for (const { i, date } of count ? pending.slice(-count) : []) {
+    const selected = count ? pending.slice(-count) : [];
+    let after = later(x.date, -gap);
+    for (const [position, { i, date }] of selected.entries()) {
+      // Leave a free day for each later stage, even with sparse availability.
+      const possible = calendar.filter(
+        (row) =>
+          row.date >= after &&
+          row.date <= before &&
+          !tried.has(row.date) &&
+          available(row) !== null &&
+          scheduled.every((prev) =>
+            Number(prev.studyRef.split("/").pop()) < i ? prev.date < row.date : row.date < prev.date
+          )
+      );
+      const lastFree = possible[Math.max(0, possible.length - selected.length + position)];
+      if (!lastFree) {
+        missed.push(x.title);
+        continue;
+      }
       const action = test ? ["Recall", "Practice", "Review"][i] : ["Start", "Finish"][i];
       book(
         x,
@@ -121,11 +140,12 @@ export function suggestStudy(items, config, now = new Date()) {
           : i
             ? "Check the rubric, proofread and submit."
             : "Read the instructions, outline your approach and start the first part.",
-        later(x.date, -gap),
-        before,
+        possible[0].date,
+        lastFree.date,
         date,
         tried
       );
+      after = later(proposals[proposals.length - 1].date, 1);
     }
   }
   for (const x of items.filter(

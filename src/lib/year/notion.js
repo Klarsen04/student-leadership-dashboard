@@ -54,6 +54,11 @@ export function notionDue(value) {
   const input = raw.replace(/(\d{4})[, ]+(?:at\s+)?(\d{1,2}:)/i, "$1 $2");
   const iso = input.match(/^(\d{4})-(\d{2})-(\d{2})/);
   const us = input.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  const english = input.match(/^([A-Za-z]+) (\d{1,2}),? (20\d{2})/);
+  if (english) {
+    const d = new Date(input);
+    if (d.getDate() !== Number(english[2])) return null;
+  }
   const parts = iso ? [iso[1], iso[2], iso[3]] : us ? [us[3], us[1], us[2]] : null;
   if (parts) {
     const [y, m, d] = parts.map(Number);

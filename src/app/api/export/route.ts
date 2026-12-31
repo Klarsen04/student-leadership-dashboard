@@ -37,6 +37,17 @@ export async function GET(req: NextRequest) {
     data.goals=year?JSON.parse(year.value).data.goals:[];
   }
 
+  if (type === "all") {
+    const preferences = await prisma.userData.findMany({
+      where: { userId, scope: "setting", deletedAt: null, key: { in: ["meal-planner-v1", "study-hours-v1"] } },
+      select: { key: true, value: true },
+    });
+    data.planningPreferences = preferences.map(row => {
+      try { return { key: row.key, value: JSON.parse(row.value) }; }
+      catch { return { key: row.key, value: row.value }; }
+    });
+  }
+
   if (format === "csv") {
     const csvSections: string[] = [];
     for (const [key, rows] of Object.entries(data)) {

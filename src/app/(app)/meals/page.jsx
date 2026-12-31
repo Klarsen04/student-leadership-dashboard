@@ -133,6 +133,7 @@ export default function Meals() {
     remaining = groceries.filter((x) => !w.checked.includes(keyOf(x)));
   const lines = remaining.map((x) => x.name + " × " + amount(x)).join("\n");
   const filled = w.plan.filter(Boolean).length;
+  const ineligible = w.plan.filter((id, i) => id && !choices(p, i).some((r) => r.id === id)).length;
   const selected = byId.get(w.plan[active]);
   const update = (change) => {
     setLink(null);
@@ -213,7 +214,9 @@ export default function Meals() {
               <ChevronLeft size={18} />
             </button>
             <h2>
-              {fmt(start)} – {fmt(days[6])}, {days[6].slice(0, 4)}
+              {fmt(start)}
+              {start.slice(0, 4) !== days[6].slice(0, 4) ? ", " + start.slice(0, 4) : ""} –{" "}
+              {fmt(days[6])}, {days[6].slice(0, 4)}
             </h2>
             <button
               aria-label="Next week"
@@ -260,6 +263,12 @@ export default function Meals() {
               ? filled + " of 21 meals planned. Pin meals to keep them when you replan."
               : "Pick ingredients below or start with a suggested week.")}
         </p>
+        {ineligible > 0 && (
+          <p role="status">
+            {ineligible} planned meal(s) no longer match your preferences. Replanning replaces them,
+            including any pins.
+          </p>
+        )}
         <div className="menuGrid">
           {days.map((d, k) => (
             <div className="dayCol" key={d}>
@@ -388,8 +397,10 @@ export default function Meals() {
               const form = e.currentTarget;
               const name = form.elements.grocery.value.trim().toLowerCase();
               if (!name) return;
-              if (groceries.some((x) => x.name === name))
-                return form.elements.grocery.setCustomValidity("Already on your list");
+              if (groceries.some((x) => x.name === name)) {
+                form.elements.grocery.setCustomValidity("Already on your list");
+                return form.reportValidity();
+              }
               patch({
                 extra: [
                   ...w.extra,
@@ -431,12 +442,12 @@ export default function Meals() {
                 <span>{label(x.name)}</span>
               </label>
               <b>{amount(x)}</b>
-              {w.extra.includes(x) && (
+              {w.extra.some((y) => y.name === x.name && y.unit === x.unit) && (
                 <button
-                  aria-label={"Remove " + x.name}
+                  aria-label={"Remove extra " + x.name}
                   onClick={() =>
                     patch({
-                      extra: w.extra.filter((y) => y !== x),
+                      extra: w.extra.filter((y) => y.name !== x.name || y.unit !== x.unit),
                       checked: w.checked.filter((k) => k !== keyOf(x)),
                     })
                   }

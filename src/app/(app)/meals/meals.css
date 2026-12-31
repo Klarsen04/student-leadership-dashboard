@@ -355,3 +355,36 @@
     width: 54px;
   }
 }
+
+/* Keep both arrows beside the date when the week spans two years. */
+.kitchen .spread > .flexy:first-child {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.kitchen .spread > .flexy:first-child > button {
+  flex: none;
+}
+@media (max-width: 620px) {
+  .kitchen .spread > .flexy:first-child {
+    width: 100%;
+    justify-content: space-between;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .kitchen .spread > .flexy:first-child h2 {
+    font-size: 19px;
+  }
+  .kitchen .spread > .flexy:last-child {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .kitchen .spread > .flexy:last-child .plum {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 349px) {
+  .kitchen .spread > .flexy:last-child {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
