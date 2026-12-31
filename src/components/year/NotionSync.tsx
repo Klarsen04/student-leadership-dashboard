@@ -10,6 +10,7 @@ export function NotionSync() {
     let alive = true,
       running = false,
       again = false,
+      localEdit = false,
       lastWarning = "",
       blockedUntil = 0;
     let timer: ReturnType<typeof setTimeout>;
@@ -28,12 +29,13 @@ export function NotionSync() {
       if (updates.length) scheduleChanged(true);
     }
     async function check() {
-      if (!alive || document.hidden || !navigator.onLine) return;
+      if (!alive || (document.hidden && !localEdit) || !navigator.onLine) return;
       if (running) {
         again = true;
         return;
       }
       running = true;
+      localEdit = false;
       try {
         const response = await fetch("/api/notion/sync", {
           method: "POST",
@@ -56,7 +58,14 @@ export function NotionSync() {
       }
     }
     const wake = () => schedule(200);
-    const changed = () => schedule(50);
+    // Start a keepalive request even if the user immediately switches to
+    // Notion. Hidden tabs still skip periodic reads.
+    const changed = () => {
+      localEdit = true;
+      clearTimeout(timer);
+      if (Date.now() < blockedUntil) schedule(0);
+      else void check();
+    };
     schedule(350);
     window.addEventListener("leadora:check-notion", changed);
     window.addEventListener("focus", wake);

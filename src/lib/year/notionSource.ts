@@ -115,16 +115,11 @@ export async function fetchNotionTable(
       supported.has(properties[name].type) ||
       (properties[name].type === "number" && /^points$/i.test(name.trim()))
   );
-  const headers = selectStatus
-    ? [
-        available[
-          selectStatus(
-            available,
-            available.map((name) => properties[name].type)
-          )
-        ],
-      ].filter(Boolean)
-    : available;
+  const statusIndex = selectStatus?.(
+    available,
+    available.map((name) => properties[name].type)
+  );
+  const headers = statusIndex === undefined ? available : [available[statusIndex]].filter(Boolean);
   if (!headers.length && selectStatus)
     return { status: 422, error: "Choose a Status property in your Notion assignments database." };
   const types = headers.map((name) => properties[name].type);

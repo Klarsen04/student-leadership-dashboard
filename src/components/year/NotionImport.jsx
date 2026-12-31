@@ -215,6 +215,21 @@ export default function NotionImport({
       const mapping = defaultMap(result.headers, result.types);
       setMap(mapping);
       setTable(result);
+      // Another open device may already have delivered our queued change.
+      if (result.types) {
+        const options = statusChoices(
+          result.types[mapping.status],
+          result.statuses?.[mapping.status]
+        );
+        setPending((current) => {
+          if (!Object.keys(current).length) return current;
+          const next = { ...current };
+          for (const row of result.rows)
+            if (next[row.pageId] && options[next[row.pageId]] === row.cells[mapping.status])
+              delete next[row.pageId];
+          return next;
+        });
+      }
       setRefreshed(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
       if (!automatic) {
         setView("All");
