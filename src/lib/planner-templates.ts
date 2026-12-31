@@ -1,3 +1,5 @@
+import { pdfTemplates } from "@/lib/planner-2027";
+import { nativeTemplates } from "@/lib/notebook-designs";
 // Hand-authored navigation for planner PDFs that were exported without link
 // annotations (iOS "print to PDF" strips them), plus the shared shape the
 // viewer talks to.
@@ -19,7 +21,6 @@ import {
   hotspotsForPage as collanoteHotspots,
   pageLabel as collanotePageLabel,
   todayPage as collanoteTodayPage,
-  monthlyPage as collanoteMonthlyPage,
   SECTION_PAGES as COLLANOTE_SECTIONS,
   PLANNER_YEAR,
 } from "@/lib/planner";
@@ -27,7 +28,8 @@ import {
 export interface PlannerTemplate {
   hotspots(page: number): Hotspot[];
   label(page: number): string;
-  /** Page to open by default, and the target of the "Today" button. */
+  /** Explicit Today shortcut. Undated notebooks use their own index. */
+  undated?: boolean;
   today(now: Date): number;
   writeArea: Rect;
 }
@@ -384,17 +386,9 @@ const collanote2026: PlannerTemplate = {
 };
 
 export const PLANNER_TEMPLATES: Record<string, PlannerTemplate> = {
+  ...pdfTemplates,
+  ...nativeTemplates,
   "collanote-2026": collanote2026,
   "back-to-school-2026": backToSchool,
   "making-the-year-mine-2026": makingTheYearMine,
 };
-
-/** Default page when opening a template-driven planner with no ?page. */
-export function templateOpeningPage(id: string, now = new Date()): number {
-  const t = PLANNER_TEMPLATES[id];
-  if (!t) return 1;
-  if (id === "collanote-2026") {
-    return now.getFullYear() === PLANNER_YEAR ? collanoteMonthlyPage(now.getMonth() + 1) : COLLANOTE_SECTIONS.cover;
-  }
-  return t.today(now);
-}

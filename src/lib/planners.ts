@@ -10,6 +10,7 @@
 //     for PDFs exported without link annotations
 //   - manifest links → hotspots extracted from the PDF's own hyperlinks
 
+import { notebookImage } from "@/lib/notebook-designs";
 import type { Hotspot, Rect } from "@/lib/planner";
 
 export interface PlannerInfo {
@@ -34,6 +35,8 @@ export interface PlannerInfo {
    */
   sourceId?: string;
   pdfKey?: string;
+  /** The original PDF length stays fixed when sheets are inserted or removed. */
+  pdfPages?: number;
   paper?: string;
   tint?: string;
   /** Hotspots per page (1-based keys). Populated from the manifest or an import. */
@@ -45,6 +48,7 @@ export const DEFAULT_CATEGORY = "Other Planners";
 /** Order categories appear in the library; anything else falls to the end. */
 const CATEGORY_ORDER = [
   "My Notebooks",
+  "Leadora Collection",
   "365-Day Planners",
   "Study Planners",
   "Minimal Planners",
@@ -122,6 +126,8 @@ export function deriveFurniture(pageLinks?: Hotspot[]): Furniture {
 }
 
 export function imageSrc(planner: PlannerInfo, page: number): string {
+  const generated = planner.template && notebookImage(planner.template, page);
+  if (generated) return generated;
   const pad = Math.max(3, String(planner.pages).length);
   // A duplicate has no renders of its own — it reads the originals.
   return `/planner/${planner.sourceId ?? planner.id}/p${String(page).padStart(pad, "0")}.webp`;

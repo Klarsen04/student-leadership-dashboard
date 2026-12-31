@@ -67,7 +67,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Hotspot, Rect } from "@/lib/planner";
-import { PLANNER_TEMPLATES, templateOpeningPage } from "@/lib/planner-templates";
+import { requestedNotebook, resolveLinks, sourceNumber, sourcePositions } from "@/lib/notebook-navigation";
+import { PLANNER_TEMPLATES } from "@/lib/planner-templates";
 import {
   type PlannerInfo,
   type PlannerManifest,
@@ -348,8 +349,7 @@ export default function PlannerPage() {
 function PlannerRoot() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const urlPlanner = searchParams.get("planner");
-  const showLibrary = searchParams.get("library") === "1";
+  const urlPlanner = requestedNotebook(searchParams);
 
   const [planners, setPlanners] = useState<PlannerInfo[] | null>(null);
   const [active, setActive] = useState<PlannerManifest | null>(null);
@@ -369,14 +369,13 @@ function PlannerRoot() {
 
   useEffect(() => { reload(); }, [reload]);
 
-  // Resolve which planner to open: URL param → stored choice → the only one.
+  // The previous selection only marks a card. The shelf is always the entry point.
   useEffect(() => {
-    if (!planners || showLibrary) {
+    if (!planners || !urlPlanner) {
       setActive(null);
       return;
     }
-    const wanted = urlPlanner || getSelectedPlannerId() || (planners.length === 1 ? planners[0].id : null);
-    const info = planners.find((p) => p.id === wanted);
+    const info = planners.find((p) => p.id === urlPlanner);
     if (!info) {
       setActive(null);
       return;
@@ -394,7 +393,7 @@ function PlannerRoot() {
       if (!cancelled) setActive(m);
     })();
     return () => { cancelled = true; };
-  }, [planners, urlPlanner, showLibrary, router]);
+  }, [planners, urlPlanner, router]);
 
   if (!planners) {
     return (
@@ -406,13 +405,12 @@ function PlannerRoot() {
 
   const openPlanner = (id: string) => {
     setSelectedPlannerId(id);
-    router.replace(`/planner?planner=${id}`, { scroll: false });
+    router.push(`/planner?planner=${encodeURIComponent(id)}`, { scroll: false });
   };
 
-  if (showLibrary || !active) {
+  if (!urlPlanner || active?.id !== urlPlanner) {
     // Still resolving the manifest for a known selection? Avoid a picker flash.
-    const pending = !showLibrary && (urlPlanner || getSelectedPlannerId() || (planners.length === 1 ? planners[0].id : null));
-    if (pending && planners.some((p) => p.id === pending)) {
+    if (urlPlanner && planners.some((p) => p.id === urlPlanner)) {
       return (
         <div className="min-h-screen -m-4 md:-m-8 flex items-center justify-center relative z-20" style={{ background: "#F2E8DC" }}>
           <div className="w-8 h-8 rounded-full border-2 border-[#FFE39A] border-t-[#FFB400] animate-spin" />
@@ -446,6 +444,7 @@ const CATEGORY_STYLE: Record<string, { accent: string; icon: typeof CalendarDays
   "365-Day Planners": { accent: "#E8705F", icon: CalendarDays },
   "Study Planners": { accent: "#F2A93B", icon: GraduationCap },
   "Minimal Planners": { accent: "#4EA8A0", icon: Sparkles },
+  "Leadora Collection": { accent: "#8461BD", icon: BookOpen },
   "Journals & Notebooks": { accent: "#7FB800", icon: BookOpen },
   [DEFAULT_CATEGORY]: { accent: "#D46A9F", icon: NotebookPen },
 };
@@ -507,40 +506,52 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
     }
   };
 
-  const onImport = async (file: File | undefined) => {
+  const onImport = async (selection: FileList | null) => {
+    const files = Array.from(selection ?? []);
     const attach = attachTo.current;
     attachTo.current = null;
-    if (!file) return;
-    if (file.type && file.type !== "application/pdf") {
-      toast.error("Please choose a PDF file.");
-      return;
-    }
-    if (attach) {
-      if (fileInput.current) fileInput.current.value = "";
-      await onAttach(attach, file);
-      return;
-    }
+    if (fileInput.current) fileInput.current.value = "";
+    if (!files.length || importing) return;
     setImporting(true);
-    const id = toast.loading(`Importing “${file.name}”…`);
     try {
-      const meta = await importPdf(file, (stage, done, total) => {
-        if (stage === "links" && total > 1) {
-          toast.loading(`Reading “${file.name}” — page ${done} of ${total}…`, { id });
+      if (attach) return await onAttach(attach, files[0]);
+      const added: UserPlanner[] = [];
+      // Close each worker before opening another large planner on mobile.
+      for (const file of files) {
+        if (file.type && file.type !== "application/pdf") {
+          toast.error(`“${file.name}” is not a PDF.`);
+          continue;
         }
-      });
-      await onChanged();
-      toast.success(`Added “${meta.name}” — ${meta.pages} pages`, {
-        id,
-        description: "Stored on this device. Your handwriting still syncs to your account.",
-      });
-      setSelectedPlannerId(meta.id);
-      onOpen(meta.id);
-    } catch (e: any) {
-      toast.error("Couldn't import that PDF", { id, description: e?.message?.slice(0, 140) });
+        const id = toast.loading(`Importing “${file.name}”…`);
+        try {
+          const meta = await importPdf(file, (stage, done, total) => {
+            if (stage === "links" && total > 1) {
+              toast.loading(`Reading “${file.name}” · page ${done} of ${total}`, { id });
+            }
+          });
+          added.push(meta);
+          toast.success(`Added “${meta.name}” · ${meta.pages} pages`, {
+            id, description: meta.template ? "Use the hand to tap dates, tabs and links." : "PDF stored on this device.",
+          });
+        } catch (e: any) {
+          toast.error(`Couldn't import “${file.name}”`, { id, description: e?.message?.slice(0, 140) });
+        }
+      }
+      if (added.length) {
+        await onChanged();
+        if (files.length === 1) onOpen(added[0].id);
+        else setFilter("My Notebooks");
+      }
     } finally {
       setImporting(false);
-      if (fileInput.current) fileInput.current.value = "";
     }
+  };
+
+  const pickFiles = (attach?: UserPlanner) => {
+    if (!fileInput.current || importing) return;
+    attachTo.current = attach ?? null;
+    fileInput.current.multiple = !attach;
+    fileInput.current.click();
   };
 
   // Duplicating asks for a name first, so a copy doesn't arrive as "(copy 4)".
@@ -594,14 +605,14 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
   return (
     <div className="min-h-screen -m-4 md:-m-8 pb-28 relative z-20" style={{ background: "#F2E8DC" }}>
       {/* Header + segmented category filter */}
-      <div className="sticky top-0 z-30 px-4 md:px-8 pt-5 pb-3" style={{ background: "linear-gradient(#F2E8DC 70%, rgba(242,232,220,0.85))", backdropFilter: "blur(8px)" }}>
+      <div className="sticky -top-4 md:-top-8 z-30 px-4 md:px-8 pt-5 pb-3" style={{ background: "linear-gradient(#F2E8DC 70%, rgba(242,232,220,0.85))", backdropFilter: "blur(8px)" }}>
         <div className="flex items-end justify-between gap-3 mb-3">
           <div>
             <div className="flex items-center gap-2.5">
               <NotebookPen className="w-6 h-6 text-[#c98a00]" />
               <h1 className="text-2xl md:text-3xl font-bold text-black" style={MARKER}>Your notebooks</h1>
             </div>
-            <p className="text-black/45 text-[13px] mt-1">Pick a notebook — each one keeps its own handwriting.</p>
+            <p className="text-black/45 text-[13px] mt-1">Choose a notebook or make a copy of a built-in template to write in it.</p>
           </div>
           <span className="text-[11px] text-black/35 shrink-0 pb-1">{planners.length} installed</span>
         </div>
@@ -626,6 +637,22 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
         )}
       </div>
 
+      {!filter && (
+        <div className="mx-4 md:mx-8 mb-4 rounded-2xl border border-[#d9caec] bg-[#f8f4ff] p-4 flex flex-wrap gap-3 items-center">
+          <div className="flex-1 min-w-[195px]">
+            <h2 className="font-semibold text-[#523974]">Bring your 2027 planners</h2>
+            <p className="text-xs leading-5 text-[#664e78] mt-1">
+              Select Bloom in Balance, Sweet Honey Bee and Comprehensive Digital Planner together.
+              Leadora restores their date links and tabs. PDFs stay on this device.
+            </p>
+          </div>
+          <button disabled={importing} onClick={() => pickFiles()}
+            className="bg-[#65468c] text-white text-sm font-semibold rounded-full px-4 min-h-11 disabled:opacity-50">
+            {importing ? "Importing…" : "Add PDFs"}
+          </button>
+        </div>
+      )}
+
       {planners.length === 0 ? (
         <div className="px-4 md:px-8 grid gap-3 sm:grid-cols-2">
           <button
@@ -637,7 +664,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
             <p className="text-[12px] mt-1">Pick lined, grid, dotted or Cornell paper and start writing.</p>
           </button>
           <button
-            onClick={() => fileInput.current?.click()}
+            onClick={() => pickFiles()}
             className="rounded-3xl bg-white border-2 border-dashed border-black/10 p-10 text-center text-black/50 hover:border-[#8A6DE9]/50 hover:text-black/70 transition-colors"
           >
             <FilePlus2 className="w-8 h-8 mx-auto mb-3 text-[#8A6DE9]" />
@@ -656,7 +683,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
                   <h2 className="text-lg md:text-xl font-bold text-black/80" style={MARKER}>{section.category}</h2>
                 </div>
                 <div
-                  className="flex gap-4 overflow-x-auto snap-x snap-mandatory px-4 md:px-8 pb-3"
+                  className="flex gap-4 overflow-x-auto snap-x snap-mandatory scroll-px-4 md:scroll-px-8 px-4 md:px-8 pb-3"
                   style={{ scrollbarWidth: "none" }}
                 >
                   {section.planners.map((p) => (
@@ -670,10 +697,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
                       onDuplicate={() => askDuplicate(p)}
                       onDelete={isOwned(p) ? () => setDialog({ mode: "delete", planner: p }) : undefined}
                       onRename={isOwned(p) ? () => setDialog({ mode: "rename", planner: p }) : undefined}
-                      onAddFile={() => {
-                        attachTo.current = p as UserPlanner;
-                        fileInput.current?.click();
-                      }}
+                      onAddFile={() => pickFiles(p as UserPlanner)}
                     />
                   ))}
                 </div>
@@ -689,7 +713,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
         type="file"
         accept="application/pdf,.pdf"
         className="hidden"
-        onChange={(e) => onImport(e.target.files?.[0])}
+        onChange={(e) => onImport(e.target.files)}
       />
       {/* Clears the app's mobile bottom nav, which is 4rem tall and sits above this. */}
       <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 px-2 py-2 rounded-full bg-white/85 backdrop-blur border border-black/5 shadow-lg">
@@ -701,7 +725,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
           <Plus className="w-4 h-4 text-[#7FB800]" /> New notebook
         </button>
         <button
-          onClick={() => fileInput.current?.click()}
+          onClick={() => pickFiles()}
           disabled={importing}
           className="flex items-center gap-2 px-2 md:px-3.5 py-2 min-h-11 whitespace-nowrap rounded-full text-[13px] font-semibold text-black/70 hover:bg-black/5 transition-colors disabled:opacity-50"
           style={MARKER}
@@ -1069,7 +1093,7 @@ function PlannerCard({ planner, accent, current, needsFile, onOpen, onDuplicate,
 
   return (
     <div
-      className="group relative snap-start shrink-0 w-[230px] sm:w-[248px] rounded-3xl bg-white border border-black/5 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all p-3"
+      className="group relative snap-start shrink-0 w-[230px] sm:w-[248px] xl:w-[calc((100%-4rem)/5)] xl:max-w-[248px] rounded-3xl bg-white border border-black/5 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all p-3"
     >
       <button
         onClick={needsFile ? onAddFile : onOpen}
@@ -1130,7 +1154,7 @@ function PlannerCard({ planner, accent, current, needsFile, onOpen, onDuplicate,
         <div className="flex items-start gap-1.5 mt-3">
           <h3 className="flex-1 font-bold text-[15px] leading-snug text-black" style={MARKER}>{planner.name}</h3>
           {current && (
-            <span title="Currently open" className="shrink-0 mt-0.5">
+            <span title="Last opened" className="shrink-0 mt-0.5">
               <Star className="w-4 h-4 text-[#FFB400] fill-[#FFB400]" />
             </span>
           )}
@@ -1228,7 +1252,7 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
   const initialPage = (() => {
     const p = parseInt(searchParams.get("page") || "", 10);
     if (p >= 1 && p <= planner.pages) return p;
-    return planner.template ? templateOpeningPage(planner.template) : 1;
+    return 1;
   })();
   const debug = searchParams.get("debug") === "1";
 
@@ -1307,6 +1331,8 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
   const [selMode, setSelMode] = useState<SelectMode>("lasso");
   const [pdfSrc, setPdfSrc] = useState<string | null>(null);
+  const [pdfFailed, setPdfFailed] = useState(false);
+  const [retryPdf, setRetryPdf] = useState(0);
   const [, forceRender] = useState(0);
   const rerender = useCallback(() => forceRender((n) => n + 1), []);
 
@@ -1456,23 +1482,32 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
   const flipGestures = (readOnly || tool === "hand") && isFit(view);
 
   // Link-based planners get their tab strips inferred from the link geometry.
-  const pageLinks = planner.links?.[String(page)];
+  const source = sourceNumber(pageMeta);
+  const positions = useMemo(() => sourcePositions(index.pages), [index.pages]);
+  const pageLinks = source ? planner.links?.[String(source)] : undefined;
   const furniture = useMemo(() => deriveFurniture(pageLinks), [pageLinks]);
-
   const hotspots = useMemo(() => {
-    if (template) return template.hotspots(page);
-    return (pageLinks ?? []).map((h) =>
+    if (!source) return [];
+    const links = template ? template.hotspots(source) : (pageLinks ?? []).map((h) =>
       h.kind ? h : { ...h, kind: furniture.isChrome(h) ? ("chrome" as const) : ("content" as const) });
-  }, [template, pageLinks, page, furniture]);
+    return resolveLinks(links, positions);
+  }, [template, pageLinks, source, positions, furniture]);
+  // A second route to small tap targets on phones and for keyboard users.
+  const destinations = useMemo(() => {
+    const distinct = new Map(hotspots.map(h => [h.page, h.label]));
+    distinct.delete(page);
+    return [...distinct].map(([target, name]) =>
+      <option key={target} value={target}>{name || "Page " + target}</option>);
+  }, [hotspots, page]);
   const hotspotsRef = useRef<Hotspot[]>(hotspots);
   hotspotsRef.current = hotspots;
 
   // Ink is fenced to the paper: the template's area, or the one inferred above.
-  const writeArea = template?.writeArea ?? furniture.writeArea;
+  const writeArea = source && template ? template.writeArea : furniture.writeArea;
   const writeAreaRef = useRef(writeArea);
   writeAreaRef.current = writeArea;
 
-  const label = pageMeta?.label ?? (template ? template.label(page) : `Page ${page}`);
+  const label = pageMeta?.label ?? (template && source ? template.label(source) : `Page ${page}`);
 
   // Page shape is per page, which is what lets one notebook hold an A5 portrait
   // dotted page and a Letter landscape weekly planner.
@@ -2088,14 +2123,18 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
   // Render the current page's PDF page on demand. A page of this notebook that
   // isn't from the PDF (an inserted template page) resolves to an image instead,
   // so there's nothing to render.
+  const pdfPage = background.kind === "pdf" ? background.page : null;
   useEffect(() => {
-    if (background.kind !== "pdf" || !planner.pdfKey) return;
+    if (!pdfPage || !planner.pdfKey) return;
     rendererRef.current ??= new PdfRenderer(planner.pdfKey);
     let alive = true;
     setPdfSrc(null);
-    rendererRef.current.page(background.page).then((url) => { if (alive) setPdfSrc(url); }).catch(() => {});
+    setPdfFailed(false);
+    rendererRef.current.page(pdfPage).then((url) => {
+      if (alive) setPdfSrc(url);
+    }).catch(() => { if (alive) setPdfFailed(true); });
     return () => { alive = false; };
-  }, [background, planner.pdfKey]);
+  }, [pdfPage, planner.pdfKey, retryPdf]);
 
   useEffect(() => () => {
     rendererRef.current?.destroy();
@@ -2134,6 +2173,7 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
   // Preload the neighbouring pages for snappy flips. Generated paper is a data URL
   // built on the spot, so only fetched backgrounds are worth warming.
   useEffect(() => {
+    if (pdfPage && !pdfSrc) return;
     for (const p of [page + 1, page - 1]) {
       if (p < 1 || p > pages) continue;
       const bg = resolveBackground(index.pages[p - 1], planner, { customTemplates });
@@ -2143,7 +2183,7 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
         img.src = bg.src;
       }
     }
-  }, [page, pages, planner, index, customTemplates]);
+  }, [page, pages, planner, index, customTemplates, pdfPage, pdfSrc]);
 
   /** Persist the page being left right away, keeping its mirror until acked. */
   const flushPending = useCallback(() => {
@@ -2528,7 +2568,7 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.isContentEditable) return;
+      if (t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.tagName === "SELECT" || t?.isContentEditable) return;
       const picked = selectionRef.current.size > 0;
       // ⌘/ctrl with +, − and 0, as every document viewer does it — and the
       // clipboard keys, which act on the selection.
@@ -2745,10 +2785,8 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
     // Anything that isn't marking the paper navigates: taps on tabs and day cells,
     // page turns, and panning a zoomed page.
     if (mode === "navigate") {
-      // A stylus in navigate mode is still a stylus: it may only work the printed
-      // furniture, never a writable day cell — unless the whole planner is read-only,
-      // where there's nothing to write on anyway.
-      beginTap(e, { chromeOnly: !readOnly && e.pointerType === "pen", flip: true });
+      // The hand tool follows links with a stylus, mouse or finger.
+      beginTap(e, { chromeOnly: false, flip: true });
       return;
     }
 
@@ -3387,7 +3425,7 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
     // padding, and the height allows for the mobile header and bottom nav it leaves
     // room for (pt-16 + pb-20) — at md the shell's padding is even all round.
     <div
-      className="-mx-4 md:-mx-8 md:-my-8 [--planner-vh:calc(100dvh-9rem)] md:[--planner-vh:100dvh] h-[var(--planner-vh)] flex flex-col overflow-hidden relative z-20"
+      className="-mx-4 md:-mx-8 md:-my-8 [--planner-vh:calc(100dvh-5rem-env(safe-area-inset-bottom))] md:[--planner-vh:100dvh] h-[var(--planner-vh)] flex flex-col overflow-hidden relative z-20"
       style={{ background: "#F2E8DC" }}
     >
       {/* Toolbar */}
@@ -3402,8 +3440,15 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
         >
           <PanelLeft className="w-4 h-4" />
         </button>
-        <span className="text-sm font-bold mr-1 text-black" style={MARKER}>{planner.name}</span>
-        <span className="text-xs text-black/45 mr-2 hidden sm:inline">{label}</span>
+        <span className="text-sm font-bold mr-1 max-w-[55vw] sm:max-w-[32vw] truncate text-black" style={MARKER}>{planner.name}</span>
+        <span className="text-xs text-black/60 mr-2 hidden sm:inline">{label}</span>
+        {pdfPage && pdfFailed && (
+          <button className="text-xs rounded-full bg-orange-100 text-orange-900 px-3 py-2" onClick={() => {
+            rendererRef.current?.destroy();
+            rendererRef.current = null;
+            setRetryPdf(n => n + 1);
+          }}>Page failed to load. Retry</button>
+        )}
 
         {readOnly ? (
           <div className="flex items-center gap-2">
@@ -3503,12 +3548,16 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
             />
           )}
         </div>
-        <button onClick={() => go(1)} className="p-2 rounded-xl text-black/50 hover:bg-black/5" title="Cover">
+        <button onClick={() => go(positions.get(1) ?? 1)} className="p-2 rounded-xl text-black/50 hover:bg-black/5" title="Cover">
           <Home className="w-4 h-4" />
         </button>
-        {template && (
+        {template && !template.undated && (
           <button
-            onClick={() => go(template.today(new Date()))}
+            onClick={() => {
+              const target = positions.get(template.today(new Date()));
+              if (target) go(target);
+              else toast.info("That page is no longer in this notebook.");
+            }}
             className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#7FB800] text-black hover:brightness-105 transition-all"
             style={MARKER}
             title="Jump to today's page"
@@ -3810,7 +3859,8 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
               />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-6 h-6 rounded-full border-2 border-black/10 border-t-[#8A6DE9] animate-spin" />
+                {pdfFailed ? <span>Use Retry in the toolbar to reload this page.</span> :
+                  <div className="w-6 h-6 rounded-full border-2 border-black/10 border-t-[#8A6DE9] animate-spin" />}
               </div>
             )}
             <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" style={{ cursor: tool === "hand" ? "pointer" : tool === "text" ? "text" : "crosshair" }} />
@@ -4001,7 +4051,16 @@ function PlannerViewer({ planner, onLibrary, onOpenPlanner }: {
         <button onClick={() => go(page - 1)} disabled={page <= 1} className="p-2 rounded-xl text-black/50 hover:bg-black/5 disabled:opacity-30" title="Previous page">
           <ChevronLeft className="w-4 h-4" />
         </button>
-        <span className="text-[11px] text-black/45 tabular-nums w-16 text-center">{page} / {pages}</span>
+        {destinations.length ? (
+          <label className="relative w-[72px] shrink-0 py-2 text-[11px] text-[#5d417f] rounded-lg bg-[#f1eafb] text-center tabular-nums focus-within:ring-2 focus-within:ring-purple-500">
+            {page} / {pages} ▾
+            <select aria-label="Follow a link on this page" value="" onChange={e => go(Number(e.target.value))}
+              className="absolute inset-0 h-full w-full opacity-0 cursor-pointer">
+              <option value="" disabled>{label} · Jump to</option>
+              {destinations}
+            </select>
+          </label>
+        ) : <span className="text-[11px] text-black/60 tabular-nums w-16 text-center">{page} / {pages}</span>}
         <button onClick={() => go(page + 1)} disabled={page >= pages} className="p-2 rounded-xl text-black/50 hover:bg-black/5 disabled:opacity-30" title="Next page">
           <ChevronRight className="w-4 h-4" />
         </button>
