@@ -15,7 +15,14 @@ export async function POST(request: Request) {
   if (!/^[a-f0-9]{32}$/i.test(source.replaceAll("-", "")))
     return reply({ error: "Check your Notion data source ID." }, 400);
   try {
-    return reply(await syncStatuses(userId, source, process.env.NOTION_TOKEN!));
+    return reply(
+      await syncStatuses(
+        userId,
+        source,
+        process.env.NOTION_TOKEN!,
+        request.headers.get("X-Study-Zone")
+      )
+    );
   } catch {
     return reply(
       { error: "Notion sync is delayed. Leadora will retry saved changes automatically." },

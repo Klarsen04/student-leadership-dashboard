@@ -279,7 +279,8 @@ export default function NotionImport({
   );
   useEffect(() => {
     if (!live) return;
-    function synced({ detail: { message, updates } }) {
+    function synced({ detail: { message, updates, datesChanged } }) {
+      if (datesChanged) load(null, true);
       setSyncWarning(message);
       if (!updates.length) return;
       const labels = new Map(updates.map((x) => [x.pageId, x.label]));
@@ -301,7 +302,7 @@ export default function NotionImport({
     }
     window.addEventListener("leadora:notion-result", synced);
     return () => window.removeEventListener("leadora:notion-result", synced);
-  }, [live, map.status, choices]);
+  }, [live, map.status, choices, load]);
 
   async function changeStatus(row, status) {
     const { pageId, before } = row;
@@ -463,8 +464,15 @@ export default function NotionImport({
           <>
             <p>
               {live
-                ? "Linked statuses sync both ways while Leadora is open. Select new assignments and changed deadlines to import."
+                ? "Linked statuses sync both ways. New Notion deadlines move automatic sessions unless you also edited the date here. Review conflicting dates below."
                 : "Review the selected rows before importing. This preview won’t write to Notion."}
+            </p>
+            <p>
+              Importing books study time on both calendars using your{" "}
+              <button className="textBtn" onClick={() => go("Study")}>
+                Study hours
+              </button>
+              . Mark work done to clear its future automatic sessions.
             </p>
             <details className="notionColumns" open={needsColumns}>
               <summary>Match columns</summary>

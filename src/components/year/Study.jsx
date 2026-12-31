@@ -2,17 +2,13 @@
 import { useState, useMemo } from "react";
 import { BookOpen, CalendarPlus, FileUp, GraduationCap } from "lucide-react";
 import { fmt, hm, uid, add } from "@/lib/year/planner";
-import { suggestStudy } from "@/lib/year/study";
+import { suggestStudy, studySettings } from "@/lib/year/study";
 import { useSyncedSetting } from "@/lib/synced-setting";
 
-const settings = {
-  key: "study-hours-v1",
-  fallback: { from: "17:00", to: "21:00", days: [0, 1, 2, 3, 4, 5, 6], duration: 45, limit: 2 },
-};
 const stamp = (x) => [x.studyRef, x.date, x.time, x.end].join("|");
 const day = (d) => fmt(d, { weekday: "short", month: "short", day: "numeric" });
 export default function Study({ items, data, date, today, busy, save, go, edit, ready }) {
-  const { value: p, setValue, hydrated } = useSyncedSetting(settings);
+  const { value: p, setValue, hydrated } = useSyncedSetting(studySettings);
   const [skip, skipSet] = useState([]);
   const set = (change) => {
     skipSet([]);
@@ -45,9 +41,9 @@ export default function Study({ items, data, date, today, busy, save, go, edit, 
           <BookOpen size={19} /> Your study week
         </h3>
         <p>
-          Choose when you’re free. Leadora suggests up to three sessions before a test, two before
-          an assignment is due and one review after each class. Only checked sessions go on your
-          calendars when you choose Schedule.
+          Notion imports automatically book up to two sessions per assignment or three per test
+          using the hours below. Future automatic sessions move with the deadline and clear when you
+          finish. You can schedule extra work and class reviews by hand.
         </p>
         <div className="actions">
           <button className="soft" onClick={() => edit("Syllabus")}>
@@ -209,6 +205,7 @@ export default function Study({ items, data, date, today, busy, save, go, edit, 
             {saved.map((x) => (
               <button className="studyRow" key={x.id} onClick={() => edit("Event", x)}>
                 {day(x.date)} · {hm(x.time)} · {x.title}
+                {x.autoStudy && <small>Automatic · Notion</small>}
               </button>
             ))}
           </>

@@ -543,7 +543,11 @@ export default function Home() {
       body.append(
         "payload",
         JSON.stringify({
-          data: { ...newer, items: [...newer.items.map(serializeItem), ...unscheduled.current] },
+          data: {
+            ...newer,
+            studyZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            items: [...newer.items.map(serializeItem), ...unscheduled.current],
+          },
           revision: revision.current,
           versions: versions.current,
         })
@@ -564,6 +568,19 @@ export default function Home() {
         refresh = r.status === 409;
         throw Error(result.error || "Could not save changes.");
       }
+      const { added = [], removed = [], missed = 0 } = result.study || {};
+      if (added.length || removed.length) {
+        const gone = new Set(removed);
+        newer.items = [...newer.items.filter((x) => !gone.has(x.id)), ...added];
+      }
+      const summary = [];
+      if (added.length)
+        summary.push(
+          added.length + " study session" + (added.length === 1 ? "" : "s") + " scheduled"
+        );
+      if (removed.length && !added.length) summary.push("Future automatic sessions cleared");
+      if (missed) summary.push(missed + " couldn’t fit. Check Study hours.");
+      if (summary.length) msg = [msg, ...summary].filter(Boolean).join(" · ");
       setData(newer);
       scheduleChanged();
       versions.current = result.versions;

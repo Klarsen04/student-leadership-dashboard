@@ -1,12 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { defaultMap, readStatus, statusChoices, decideStatus } from "./notion";
+import { syncFields, readStatus, statusChoices, decideStatus } from "./notion";
 import { fetchNotionTable, writeNotionStatus } from "./notionSource";
-import { plannerKey, queueScope, readPlanner, type Pending } from "./notionQueue";
+import { remoteDeadline, validZone } from "./autoStudy";
+import { replanStudy, setStudyDeadline, writeStudyPlanner } from "./replanStudy";
+import { queueScope, readPlanner, type Pending, type StoredItem } from "./notionQueue";
 
 // Serialize remote operations across tabs, devices and serverless instances.
 // An expired lease can be reclaimed after an interrupted request.
-export async function syncStatuses(userId: string, source: string, token: string) {
+export async function syncStatuses(
+  userId: string,
+  source: string,
+  token: string,
+  zone?: string | null
+) {
   const initial = await readPlanner(prisma, userId);
   if (!initial?.doc.data.items.some((x) => x.kind === "Assignment" && x.notionId))
     return { updates: [] };
@@ -31,7 +38,7 @@ export async function syncStatuses(userId: string, source: string, token: string
     }
   }
   try {
-    return await reconcile(userId, source, token, lease, now);
+    return await reconcile(userId, source, token, lease, now, zone);
   } finally {
     await prisma.userData.deleteMany({ where: lease });
   }
@@ -40,7 +47,7 @@ export async function syncStatuses(userId: string, source: string, token: string
 type Result = {
   id: string;
   pageId: string;
-  status: string;
+  status: NonNullable<StoredItem["notionStatus"]>;
   label: string;
   pull: boolean;
   sent: boolean;
@@ -51,7 +58,8 @@ async function reconcile(
   source: string,
   token: string,
   lease: { userId: string; scope: string; key: string; value: string },
-  start: number
+  start: number,
+  zone?: string | null
 ) {
   const initial = await readPlanner(prisma, userId);
   const links = initial?.doc.data.items.filter((x) => x.kind === "Assignment" && x.notionId) || [];
@@ -61,17 +69,14 @@ async function reconcile(
     prisma.userData.findMany({ where: scope }),
     prisma.task.findMany({
       where: { userId, id: { in: links.map((x) => x.id) } },
-      select: { id: true, status: true },
+      select: { id: true, status: true, dueDate: true },
     }),
   ]);
   const pending = new Map(outbox.map((x) => [x.key, x.value]));
   const live = new Map(tasks.map((x) => [x.id, x.status]));
-  const table = await fetchNotionTable(
-    source,
-    token,
-    fetch,
-    (names, types) => defaultMap(names, types).status
-  );
+  const dates = new Map(tasks.map((x) => [x.id, x.dueDate?.toISOString()]));
+  const moves = new Map<string, { pageId: string; next: string; baseline?: string }>();
+  const table = await fetchNotionTable(source, token, fetch, syncFields);
   if ("error" in table) return { error: table.error };
   const [column] = table.headers,
     [type] = table.types,
@@ -97,6 +102,8 @@ async function reconcile(
           "A queued status needs a unique, accessible assignment in your connected Notion database.";
       continue;
     }
+    const next = remoteDeadline(row.cells[1], row.cells[2], item.notionDue, dates.get(item.id));
+    if (next) moves.set(item.id, { pageId, next, baseline: item.notionDue });
     let label = row.cells[0];
     const remote = readStatus(label, options);
     const plan = decideStatus(item, remote, edit, choices, source, type);
@@ -133,7 +140,7 @@ async function reconcile(
     results.push({
       id: item.id,
       pageId,
-      status: plan.status!,
+      status: plan.status as Result["status"],
       label,
       queued,
       pull: plan.action === "conflict" || (plan.action === "pull" && !plan.preserve),
@@ -141,20 +148,51 @@ async function reconcile(
     });
   }
 
-  if (!results.length && !discard.length) return { updates: [], warning, retryAfter };
+  if (!results.length && !discard.length && !moves.size)
+    return { updates: [], warning, retryAfter };
   // Network calls stay outside the transaction. Re-read the planner and queue
   // so another save during a slow request cannot lose notes or a newer edit.
-  const updates = await prisma.$transaction(
+  const outcome = await prisma.$transaction(
     async (tx) => {
-      if (!(await tx.userData.count({ where: lease }))) return [];
+      if (!(await tx.userData.count({ where: lease }))) return { updates: [], datesChanged: false };
       const current = await readPlanner(tx, userId);
-      if (!current) return [];
+      if (!current) return { updates: [], datesChanged: false };
       const latest = new Map(
         (await tx.userData.findMany({ where: scope })).map((x) => [x.key, x.value])
       );
       const items = new Map(current.doc.data.items.map((x) => [x.id, x]));
       const completed = discard.filter((id) => latest.get(id) === pending.get(id));
       const applied = [];
+      const targets = new Set<string>();
+      const studyZone = current.doc.data.studyZone || (zone && validZone(zone) ? zone : undefined);
+      if (studyZone)
+        for (const [id, move] of moves) {
+          const item = items.get(id);
+          const due = dates.get(id);
+          if (
+            !item ||
+            !due ||
+            item.kind !== "Assignment" ||
+            item.notionId !== move.pageId ||
+            item.notionDue !== move.baseline ||
+            item.startISO !== due
+          )
+            continue;
+          const date = new Date(move.next);
+          if (move.next !== due) {
+            const updated = await tx.task.updateMany({
+              where: { userId, id, dueDate: new Date(due) },
+              data: { dueDate: date },
+            });
+            if (!updated.count) continue;
+          }
+          current.doc.data.studyZone = studyZone;
+          item.autoStudy = true;
+          item.notionDue = move.next;
+          setStudyDeadline(item, date, studyZone);
+          targets.add(id);
+        }
+      const datesChanged = targets.size > 0;
       const groups = new Map<string, string[]>();
       for (const result of results) {
         const item = items.get(result.id);
@@ -168,6 +206,8 @@ async function reconcile(
           const status = result.status === "missed" ? "todo" : result.status;
           item.done = result.pull ? item.notionDone : live.get(item.id) === "done";
           if (result.pull) {
+            if (item.autoStudy && (live.get(item.id) === "done") !== item.done)
+              targets.add(item.id);
             const ids = groups.get(status) || [];
             ids.push(item.id);
             groups.set(status, ids);
@@ -179,17 +219,15 @@ async function reconcile(
         await tx.userData.deleteMany({ where: { ...scope, key: { in: completed } } });
       for (const [status, ids] of groups)
         await tx.task.updateMany({ where: { userId, id: { in: ids } }, data: { status } });
-      if (results.length) {
-        current.doc.revision = randomUUID();
-        const saved = await tx.userData.updateMany({
-          where: { ...plannerKey(userId), updatedAt: current.updatedAt },
-          data: { value: JSON.stringify(current.doc) },
-        });
-        if (!saved.count) throw Error("Planner changed");
+      if (results.length || targets.size) {
+        const study = await replanStudy(tx, userId, current.doc, targets);
+        if (study.missed)
+          warning ||= "Some study sessions couldn’t fit. Check your availability in Study.";
+        await writeStudyPlanner(tx, userId, current);
       }
-      return applied;
+      return { updates: applied, datesChanged };
     },
     { timeout: 12000 }
   );
-  return { updates, warning, retryAfter };
+  return { ...outcome, warning, retryAfter };
 }

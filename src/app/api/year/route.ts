@@ -3,7 +3,10 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { queueScope, queueStatus } from "@/lib/year/notionQueue";
+import { replanStudy } from "@/lib/year/replanStudy";
+import { studyTargets, validZone } from "@/lib/year/autoStudy";
 import { taskStatusForSave } from "@/lib/year/notion";
 import { Prisma } from "@prisma/client";
 
@@ -34,11 +37,14 @@ const entry = z.object({
   notionStatus: z.enum(["todo", "in_progress", "missed", "done"]).optional(),
   notionCourse: str.optional(),
   studyRef: z.string().max(500).optional(),
+  autoStudy: z.boolean().optional(),
+  notionDue: z.union([z.iso.datetime(), z.literal("manual")]).optional(),
   startISO: z.iso.datetime(),
   endISO: z.iso.datetime(),
 });
 const documentSchema = z.object({
   name: z.string().max(180),
+  studyZone: z.string().max(100).refine(validZone).optional(),
   weekStart: z.number().int().min(0).max(1),
   courses: z.array(
     z.object({
@@ -197,7 +203,8 @@ export async function POST(request: Request) {
   const { data, revision, versions } = body.data;
   if (new Set(data.items.map((x) => x.id)).size !== data.items.length)
     return problem("Duplicate plan.");
-  const value = JSON.stringify({ data, revision: randomUUID() });
+  const doc = { data, revision: randomUUID() };
+  const value = JSON.stringify(doc);
   if (Buffer.byteLength(value) > 1500000)
     return problem("Planner is full. Shorten your notes or archive older entries.", 413);
   const row = await prisma.userData.findUnique({ where: { userId_scope_key: where(userId) } });
@@ -229,8 +236,10 @@ export async function POST(request: Request) {
   }
   const old = new Map((prev?.data.items || []).map((x) => [x.id, x]));
   const next = new Map(data.items.map((x) => [x.id, x]));
-  const changed = data.items.filter((x) => JSON.stringify(old.get(x.id)) !== JSON.stringify(x));
+  // A server-created session and a browser save can order identical fields differently.
+  const changed = data.items.filter((x) => !isDeepStrictEqual(old.get(x.id), x));
   const removed = [...old.values()].filter((x) => !next.has(x.id));
+  const targets = studyTargets([...old.values()], data.items);
   const removedFiles = prev?.data.files.filter((f) => !data.files.some((y) => y.id === f.id)) || [];
   if (changed.some((x) => old.has(x.id) && old.get(x.id)?.kind !== x.kind))
     return problem("Plan type cannot be changed.");
@@ -336,12 +345,28 @@ export async function POST(request: Request) {
         }
         if (newTasks.length) await tx.task.createMany({ data: newTasks });
         if (newEvents.length) await tx.event.createMany({ data: newEvents });
-        const touched = await records(tx, userId, changed);
-        return Object.fromEntries([...touched].map(([k, x]) => [k, x.updatedAt.getTime()]));
+        const study = await replanStudy(tx, userId, doc, targets);
+        if (study.added.length || study.removed.length)
+          await tx.userData.update({
+            where: { userId_scope_key: where(userId) },
+            data: { value: JSON.stringify(doc) },
+          });
+        const touched = await records(tx, userId, [
+          ...changed,
+          ...study.added.map((x) => entry.parse(x)),
+        ]);
+        return {
+          study,
+          stamps: Object.fromEntries([...touched].map(([k, x]) => [k, x.updatedAt.getTime()])),
+        };
       },
       { timeout: 15000 }
     );
-    return json({ revision: JSON.parse(value).revision, versions: { ...versions, ...latest } });
+    return json({
+      revision: doc.revision,
+      study: latest.study,
+      versions: { ...versions, ...latest.stamps },
+    });
   } catch (e) {
     if (e instanceof Conflict || (e as { code?: string }).code === "P2002") return conflict();
     console.error("Year planner write failed", (e as { code?: string }).code);
