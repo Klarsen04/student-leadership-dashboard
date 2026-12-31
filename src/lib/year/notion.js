@@ -95,14 +95,15 @@ const normalize = (s) =>
     .toLowerCase()
     .replace(/\s+/g, " ");
 
-function readStatus(value, options) {
+export function readStatus(value, options) {
   const label = normalize(value);
   // Missed can belong to Notion's Complete group but still needs attention.
   if (label === "missed") return "missed";
   if (["doing", "in progress", "in-progress"].includes(label)) return "in_progress";
   if (["to do", "todo", "to-do"].includes(label)) return "todo";
   const option = options?.find((x) => x.name === value);
-  if (option) return option.done ? "done" : option.inProgress ? "in_progress" : "todo";
+  if (typeof option?.done === "boolean")
+    return option.done ? "done" : option.inProgress ? "in_progress" : "todo";
   if (
     [
       "done",
@@ -158,7 +159,7 @@ function matchCourse(courses, subject) {
   if (matches.length === 1) return matches[0];
 }
 
-export function reviewNotion(table, map, items, courses) {
+export function reviewNotion(table, map, items, courses, syncStatuses = true) {
   const seen = new Set(),
     claimed = new Set();
   const skippedRows = [],
@@ -205,6 +206,7 @@ export function reviewNotion(table, map, items, courses) {
       category: cells[category],
       status,
       remoteDone,
+      remoteStatus,
     };
     const linked = pageId && byPage.get(pageId);
     const viaUrl = url && byUrl.get(url);
@@ -224,7 +226,9 @@ export function reviewNotion(table, map, items, courses) {
     const missingCourse = subject && !before?.course && !before?.notionCourse;
     const changedCourse =
       subject && before?.notionCourse && normalize(subject) !== normalize(before.notionCourse);
+    // An old preview must never roll back a newer status from automatic sync.
     const statusChanged =
+      (!linked || syncStatuses) &&
       remoteStatus !== undefined &&
       (before?.notionStatus !== remoteStatus || before?.notionDone !== remoteDone);
     // Older imports tracked only completion. Preserve local checks when first
@@ -359,4 +363,39 @@ export function applyNotion(data, rows, uid) {
     } else fresh.push({ ...next, id: uid() });
   }
   return { courses, items: [...data.items.map((x) => updates.get(x.id) || x), ...fresh] };
+}
+
+// Only use existing options. A new select name could modify the schema.
+export function statusChoices(type, options = []) {
+  if (type === "checkbox") return { todo: "To do", done: "Done" };
+  if (!["status", "select"].includes(type)) return {};
+  const choices = {};
+  const preferred = { todo: "to do", in_progress: "doing", missed: "missed", done: "done" };
+  for (const option of options) {
+    const state = readStatus(option.name, options);
+    if (state && (!choices[state] || normalize(option.name) === preferred[state]))
+      choices[state] = option.name;
+  }
+  return choices;
+}
+
+// Only an explicit local edit can cause an outbound write. Never infer one
+// from a difference between the task and an old import.
+export function decideStatus(item, remote, pending, choices, source, type) {
+  if (pending && (pending.source !== source || pending.pageId !== item.notionId))
+    return { action: "discard" };
+  if (!pending) {
+    if (!remote || (item.notionStatus === remote && item.notionDone === (remote === "done")))
+      return { action: "skip" };
+    const preserve = remote === "todo" && !item.notionStatus && !item.notionDone;
+    return { action: "pull", status: remote, preserve };
+  }
+  // Checkboxes represent completion only. Keep a local Doing task in progress.
+  const target = type === "checkbox" && pending.status === "in_progress" ? "todo" : pending.status;
+  if (remote === target) return { action: "ack", status: target };
+  if (remote && item.notionStatus && remote !== item.notionStatus)
+    return { action: "conflict", status: remote };
+  const option = choices[target];
+  if (!option) return { action: "unsupported" };
+  return { action: "push", status: target, option };
 }

@@ -20,23 +20,34 @@ For direct transfer, set the server environment variable `INSTACART_API_KEY` to 
 4. Choose which visible rows to save and select **Import**. New work starts selected. Changes to an existing title, deadline or course assignment require review. Leadora stores the assignment and its linked task together. **Calendar** on a linked row shows the saved deadline in the planner. The main calendar shows open tasks. Completed work stays visible under **Assignments → Done** and on the planner calendar.
 5. **View assignments** includes completed work. Under **Courses**, Leadora uses the course label provided by Notion, reuses a matching course where possible and creates missing ones. If the source contains only a code, you can edit the course name in Leadora.
 
-### What refresh changes
+### Automatic two-way status sync
 
-Open **Notion** or **Assignments** to update tasks previously linked by Notion page ID. While either tab is active, Leadora also checks on return and roughly once per minute. **Refresh from Notion** checks immediately. This is one-way. Leadora never writes to Notion and never deletes assignments that disappear from the source.
+For an existing connection, open the [Notion developer portal](https://app.notion.com/developers/connections), select the connection, and go to **Configuration → Capabilities**. Keep **Read content** enabled, turn on **Update content** and save. The connection needs edit access to the assignment database. You can keep the same token and data source ID. Leadora only [updates the mapped status](https://developers.notion.com/reference/patch-page). No permission to insert new content is needed.
 
-Refresh updates a linked assignment’s missing course and task status even when its title and deadline stay the same. **Doing** moves to **In Progress**, **To Do** and **Missed** move to **To Do**, and **Done** moves to **Done**. Missed stays open even if it belongs to Notion’s Complete group. Other custom statuses follow their Notion groups. A dedicated Done or Completed checkbox takes precedence over Status. Choose **Match columns** to review a different field.
+Change a linked assignment from Tasks, Calendar, the planner, or the status picker under **Academics → Notion**. Leadora saves the change locally and queues it for Notion. While a signed-in Leadora tab is visible, it checks on edits, when you return or reconnect, and about every 25 seconds. If you close Leadora, checks resume when you reopen it. Other devices pick up changes through the existing calendar and task refresh.
+
+| Notion | Leadora |
+| --- | --- |
+| To Do | To Do |
+| Doing | In Progress |
+| Missed | To Do, overdue after the deadline |
+| Done | Done |
+
+Use the linked row’s status picker to mark a task **Missed** explicitly. An overdue date alone never writes Missed to Notion. Other status labels follow their Notion groups. Leadora uses existing Status or Select options. If the database has a dedicated Done or Completed checkbox, it takes precedence and represents completion only. Use a Status property without a competing completion checkbox for all four states.
+
+If Notion denies a write, the task stays saved in Leadora and retries automatically. If you change the same status in both apps between checks, Leadora keeps the Notion status and warns you. You can then choose another status. Only items already linked by page ID in the configured data source can be updated. Refresh can still fill in missing courses. New assignments, title changes and changed deadlines require review. Leadora never deletes work that disappears from Notion.
 
 An unfinished task becomes **Overdue** after its due time, or after the end of the local day for a date without a time. It stays in its column on the original date and also appears on today’s board. Completing it clears the label. A refresh with unchanged Notion status preserves local board moves. When upgrading older imports, the first refresh keeps local checkmarks for To Do assignments and corrects Doing and Missed assignments.
 
 ### Manual preview
 
-Choose **Match columns** for alternate fields or **Choose Notion CSV** to use an unzipped export. These previews pause automatic syncing until the next live refresh. Only selected changes are saved. Points are shown for reference. If the source only shows titles, verify that the connection can read the original assignments data source. The database can stay private.
+Choose **Match columns** for alternate fields or **Choose Notion CSV** to use an unzipped export. A preview does not send edits to Notion. Automatic checks continue for assignments already linked to the live database. Only selected changes are saved. Points are shown for reference. If the source only shows titles, verify that the connection can read the original assignments data source. The database can stay private.
 
 The API matches by Notion page ID. CSV updates need a stable Canvas URL. Without either, same-name same-day matches are skipped unless the courses are known to differ. If a due date changed and no stable ID is available, edit the original in Leadora or deselect the proposed duplicate. CSV previews run locally. Use an unzipped file with column headings under 3 MB and a maximum of 1,500 rows.
 
-### Optional direct refresh for one account
+### Connect one account
 
-1. Create a private [Notion connection](https://developers.notion.com/) with read content access and share only the assignments database with it. Use a dedicated source, since the [query endpoint](https://developers.notion.com/reference/query-a-data-source) reads all rows, including those hidden by a view.
+1. Create a private [Notion connection](https://developers.notion.com/) with Read content and Update content access and share only the assignments database with it. Use a dedicated source, since the [query endpoint](https://developers.notion.com/reference/query-a-data-source) reads all rows, including those hidden by a view.
 2. In the database settings use **Manage data sources** to copy the data source ID. A database URL or view ID will not work.
 3. While signed in to the intended Leadora account, click **Refresh from Notion** before setup to see your Leadora user ID.
 4. Set the following server-only environment variables on the intended deployment and redeploy. Keep all tokens out of Git, client bundles and chat. Use separate test credentials and a test database if enabling an integration on a preview.
@@ -45,7 +56,7 @@ The API matches by Notion page ID. CSV updates need a stable Canvas URL. Without
 | --- | --- |
 | `NOTION_OWNER_USER_ID` | Exact internal Leadora user ID from step 3 |
 | `NOTION_DATA_SOURCE_ID` | Assignment data source ID |
-| `NOTION_TOKEN` | Internal connection token with read access |
+| `NOTION_TOKEN` | Internal connection token with read and update access |
 
 The server reads the data source schema and explicitly requests the supported fields on each query page. [Notion API version 2026-12-01](https://developers.notion.com/guides/get-started/upgrade-guide-2026-12-01) otherwise returns just the title. Only the matching Leadora user can query that source. Other accounts can import their own CSV. Remove the variables and revoke the connection in Notion to disconnect. Imported items remain in Leadora.
 

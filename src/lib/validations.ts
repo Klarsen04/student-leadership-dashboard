@@ -20,7 +20,7 @@ export const updateTaskSchema = z.object({
   description: z.string().max(2000).nullable().optional(),
   dueDate: z.string().nullable().optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
-  status: z.enum(["todo", "in_progress", "done"]).optional(),
+  status: z.enum(["todo", "in_progress", "done", "missed"]).optional(),
   role: z.string().max(50).optional(),
   hours: z.number().min(0).max(24).nullable().optional(),
   recurrence: z.enum(["daily", "weekdays", "weekly", "biweekly", "monthly"]).nullable().optional(),

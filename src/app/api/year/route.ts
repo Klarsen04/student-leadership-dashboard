@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
+import { queueScope, queueStatus } from "@/lib/year/notionQueue";
 import { taskStatusForSave } from "@/lib/year/notion";
 import { Prisma } from "@prisma/client";
 
@@ -272,6 +273,13 @@ export async function POST(request: Request) {
           await tx.task.deleteMany({ where: { userId, id: { in: taskIds } } });
         }
         if (eventIds.length) await tx.event.deleteMany({ where: { userId, id: { in: eventIds } } });
+        const unlinked = [...removed, ...changed].filter(
+          (x) => old.get(x.id)?.notionId && next.get(x.id)?.notionId !== old.get(x.id)?.notionId
+        );
+        if (unlinked.length)
+          await tx.userData.deleteMany({
+            where: { userId, scope: queueScope, key: { in: unlinked.map((x) => x.id) } },
+          });
         const newTasks: Prisma.TaskCreateManyInput[] = [],
           newEvents: Prisma.EventCreateManyInput[] = [];
         for (const x of changed) {
@@ -288,6 +296,18 @@ export async function POST(request: Request) {
                 before && "status" in before ? before.status : undefined
               ),
             };
+            const previous = old.get(x.id);
+            // A planner checkbox is a local edit. An import or a new link is not.
+            if (
+              x.notionId &&
+              previous?.notionId === x.notionId &&
+              previous.notionStatus === x.notionStatus &&
+              before &&
+              "status" in before &&
+              fields.status !== before.status
+            ) {
+              await queueStatus(tx, userId, x, fields.status);
+            }
             if (old.has(x.id)) await tx.task.update({ where: { id: x.id, userId }, data: fields });
             else
               newTasks.push({

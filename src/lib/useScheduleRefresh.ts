@@ -3,7 +3,8 @@ import { useEffect, useRef } from "react";
 
 // A visible device will pick up remote writes without needing to reload.
 // Hidden tabs sleep. In-page edits (e.g. the bell) also invalidate the board.
-export function scheduleChanged() {
+export function scheduleChanged(fromNotion = false) {
+  if (!fromNotion) window.dispatchEvent(new Event("leadora:check-notion"));
   window.dispatchEvent(new Event("leadora:schedule"));
   if (typeof BroadcastChannel !== "undefined") {
     const channel = new BroadcastChannel("leadora:schedule");

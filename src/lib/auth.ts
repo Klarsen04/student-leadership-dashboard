@@ -104,6 +104,11 @@ export const authOptions: NextAuthOptions = {
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string;
+        session.notionConnected = !!(
+          process.env.NOTION_TOKEN &&
+          process.env.NOTION_DATA_SOURCE_ID &&
+          session.user.id === process.env.NOTION_OWNER_USER_ID
+        );
       }
       return session;
     },
