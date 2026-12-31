@@ -1198,3 +1198,53 @@ main:has(.yr) {
 .yr .habitMonths button{text-align:left;font-size:12px;padding:8px;background:#faf7ff;border-radius:10px}
 .yr .habitDots{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;margin-top:6px}
 .yr .habitDots i{aspect-ratio:1;border-radius:2px}
+
+.yr .notionColumns summary {
+  color: var(--purple);
+  font-weight: 600;
+  cursor: pointer;
+  padding-block: 8px;
+}
+.yr .notionColumns .studyFields { margin-block: 8px; }
+.yr .notionRow, .yr .notionCells {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.yr .notionRow {
+  border-bottom: 1px solid var(--rule);
+  padding: 12px 4px;
+}
+.yr .notionCells { flex: 1; }
+.yr label.notionCells { cursor: pointer; }
+.yr .notionCells input {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  accent-color: var(--purple);
+}
+.yr .notionDue {
+  margin-left: auto;
+  color: var(--purple);
+  font-weight: 600;
+  text-align: right;
+  font-size: 0.93rem;
+}
+.yr .notionRow small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+.yr .notionRow a {
+  color: var(--purple);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 8px 0;
+  font-size: 0.87rem;
+}
+@media (max-width: 700px) {
+  .yr .notionCells { flex-wrap: wrap; gap: 6px 10px; }
+  .yr .notionCells > span:first-of-type { flex: 1; }
+  .yr .notionDue { width: 100%; text-align: left; }
+  .yr label .notionDue { padding-left: 29px; }
+}
