@@ -11,7 +11,7 @@ const settings = {
 };
 const stamp = (x) => [x.studyRef, x.date, x.time, x.end].join("|");
 const day = (d) => fmt(d, { weekday: "short", month: "short", day: "numeric" });
-export default function Study({ items, data, date, busy, save, go, edit, ready }) {
+export default function Study({ items, data, date, today, busy, save, go, edit, ready }) {
   const { value: p, setValue, hydrated } = useSyncedSetting(settings);
   const [skip, skipSet] = useState([]);
   const set = (change) => {
@@ -45,13 +45,17 @@ export default function Study({ items, data, date, busy, save, go, edit, ready }
           <BookOpen size={19} /> Your study week
         </h3>
         <p>
-          Schedule practice before tests, split assignments into work sessions and review class
-          notes after lectures. Check the deadlines you selected from your syllabus first.
+          Choose when you’re free. Leadora suggests up to three sessions before a test, two before
+          an assignment is due and one review after each class. Only checked sessions go on your
+          calendars when you choose Schedule.
         </p>
         <div className="actions">
           <button className="soft" onClick={() => edit("Syllabus")}>
             <FileUp size={16} />
             Upload syllabus
+          </button>
+          <button className="soft" onClick={() => edit("Assignment")}>
+            Add assignment
           </button>
           <button className="soft" onClick={() => edit("Class")}>
             <GraduationCap size={16} />
@@ -110,6 +114,17 @@ export default function Study({ items, data, date, busy, save, go, edit, ready }
           </label>
         </div>
         <div className="actions">
+          {date !== today && (
+            <button
+              className="soft"
+              onClick={() => {
+                skipSet([]);
+                go("Study", today);
+              }}
+            >
+              Start today
+            </button>
+          )}
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name, i) => (
             <button
               className="soft"
@@ -159,23 +174,33 @@ export default function Study({ items, data, date, busy, save, go, edit, ready }
                 </span>
               </label>
             ))}
-            {!result.proposals.length && (
-              <p>
-                No new sessions fit this week. Add a class meeting or an upcoming assignment, or
-                adjust your free hours.
+            {!result.proposals.length && !result.missed.length && (
+              <p role="status">
+                {add(date, 6) < today
+                  ? "This week has passed. Choose Start today or pick a future week."
+                  : saved.length
+                    ? "No additional sessions to schedule this week. Your saved sessions are below."
+                    : "No study sessions fall in this week. Add a class time or an upcoming deadline, or choose the week before a test. For a syllabus, save the deadlines you want to use first."}
               </p>
             )}
             {result.missed.length > 0 && (
               <p role="status">
-                Couldn’t fit {result.missed.length} session(s) for{" "}
-                {[...new Set(result.missed)].slice(0, 4).join(", ")}. Try another day or a wider
-                time window.
+                Couldn’t fit {result.missed.length}{" "}
+                {result.missed.length === 1 ? "session" : "sessions"} for{" "}
+                {[...new Set(result.missed)].slice(0, 4).join(", ")}. Try an earlier week, more
+                available days or shorter sessions.
               </p>
             )}
-            <button className="primary" disabled={!selected.length || busy} onClick={publish}>
-              <CalendarPlus size={16} />
-              Schedule {selected.length} sessions
-            </button>
+            {result.proposals.length > 0 && (
+              <button className="primary" disabled={!selected.length || busy} onClick={publish}>
+                <CalendarPlus size={16} />
+                {selected.length
+                  ? "Schedule " +
+                    selected.length +
+                    (selected.length === 1 ? " session" : " sessions")
+                  : "Select sessions to schedule"}
+              </button>
+            )}
           </>
         )}
         {saved.length > 0 && (

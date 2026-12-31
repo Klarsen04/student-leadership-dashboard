@@ -22,6 +22,12 @@ export function validDay(value: string | null): value is string {
   return !!value && /^\d{4}-\d\d-\d\d$/.test(value) && dayKey(new Date(value + "T12:00")) === value;
 }
 
+// Keep dates chosen in the calendar or opened from Tasks. Otherwise follow
+// the device's local day, including on either side of the planner year.
+export function plannerDate(requested: string | null, today = dayKey(new Date())) {
+  return validDay(requested) ? requested : today;
+}
+
 // Task Tape historically stored a date with no time as midnight UTC.
 // Keep that date on the user's calendar even west of Greenwich.
 export const dateOnly = (s: string) => s.length === 10 || s.endsWith("T00:00:00.000Z");
@@ -100,13 +106,14 @@ export function scheduleItems(
   tasks: DueTask[],
   events: EngineEvent[],
   linked: Set<string>,
-  year: string
+  year: string,
+  { from, through } = { from: year + "-01-01", through: year + "-12-31" }
 ) {
   const rows: ScheduleItem[] = [];
   for (const t of tasks) {
     if (!t.dueDate || linked.has(t.id)) continue;
     const date = taskDay(t.dueDate);
-    if (!date.startsWith(year + "-")) continue;
+    if (date < from || date > through) continue;
     rows.push({
       id: t.id,
       title: t.title,
@@ -124,7 +131,7 @@ export function scheduleItems(
   for (const e of events) {
     if (linked.has(e.id)) continue;
     const item = eventItem(e);
-    if (item.date <= year + "-12-31" && item.until! >= year + "-01-01") rows.push(item);
+    if (item.date <= through && item.until! >= from) rows.push(item);
   }
   return rows;
 }
