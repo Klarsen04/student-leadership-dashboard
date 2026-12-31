@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { notionOwner, queueStatus, queueScope, readPlanner } from "@/lib/year/notionQueue";
 import { createTaskSchema, updateTaskSchema } from "@/lib/validations";
 
 export async function GET(req: NextRequest) {
@@ -134,7 +135,8 @@ export async function PATCH(req: NextRequest) {
   if (fields.description !== undefined) data.description = fields.description;
   if (fields.dueDate !== undefined) data.dueDate = fields.dueDate ? new Date(fields.dueDate) : null;
   if (fields.priority !== undefined) data.priority = fields.priority;
-  if (fields.status !== undefined) data.status = fields.status;
+  if (fields.status !== undefined)
+    data.status = fields.status === "missed" ? "todo" : fields.status;
   if (fields.role !== undefined) data.role = fields.role;
   if (fields.hours !== undefined) data.hours = fields.hours;
   if (fields.recurrence !== undefined) data.recurrence = fields.recurrence;
@@ -142,10 +144,26 @@ export async function PATCH(req: NextRequest) {
     data.recurrenceEnd = fields.recurrenceEnd ? new Date(fields.recurrenceEnd) : null;
   if (fields.parentTaskId !== undefined) data.parentTaskId = fields.parentTaskId || null;
 
-  const task = await prisma.task.update({
-    where: { id, userId: session.user.id },
-    data,
-  });
+  const userId = session.user.id;
+  const status = fields.status;
+  if (status && notionOwner(userId)) {
+    const updated = await prisma.$transaction(async (tx) => {
+      const planner = await readPlanner(tx, userId);
+      const item = planner?.doc.data.items.find(
+        (x) => x.id === id && x.kind === "Assignment" && x.notionId
+      );
+      if (status === "missed" && !item) return null;
+      const task = await tx.task.update({ where: { id, userId }, data });
+      if (item) await queueStatus(tx, userId, item, status);
+      return task;
+    });
+    return updated
+      ? NextResponse.json(updated)
+      : NextResponse.json({ error: "Assignment not linked" }, { status: 400 });
+  }
+  if (status === "missed")
+    return NextResponse.json({ error: "Assignment not linked" }, { status: 400 });
+  const task = await prisma.task.update({ where: { id, userId }, data });
 
   return NextResponse.json(task);
 }
@@ -198,6 +216,7 @@ export async function DELETE(req: NextRequest) {
       level.forEach((child) => ids.add(child));
     }
     await tx.userData.deleteMany({ where: { userId, scope, value: { in: [...ids] } } });
+    await tx.userData.deleteMany({ where: { userId, scope: queueScope, key: { in: [...ids] } } });
     await tx.task.deleteMany({ where: { userId, id: { in: [...ids] } } });
     return true;
   });

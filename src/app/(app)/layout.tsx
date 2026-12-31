@@ -8,6 +8,7 @@ import { useSettingsAccount } from "@/lib/synced-setting";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { NotionSync } from "@/components/year/NotionSync";
 import { Sidebar } from "@/components/Sidebar";
 import { BottomNav } from "@/components/BottomNav";
 import { AnimatedBackground } from "@/components/AnimatedBackground";
@@ -46,6 +47,7 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div key={data?.user?.id} className="min-h-screen flex relative">
+      {data?.notionConnected && <NotionSync />}
       <AnimatedBackground />
       <Sidebar />
       <main className="relative z-10 flex-1 min-w-0 p-4 md:p-8 overflow-auto pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8">

@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { isOverdue, taskInstant } from "@/lib/schedule";
 import { uid, hm, fmt } from "@/lib/year/planner";
-import { csvTable, defaultMap, reviewNotion, applyNotion } from "@/lib/year/notion";
+import { scheduleChanged } from "@/lib/useScheduleRefresh";
+import { csvTable, defaultMap, reviewNotion, applyNotion, statusChoices } from "@/lib/year/notion";
 
 const titles = {
   title: "Assignment title",
@@ -27,7 +28,7 @@ const key = (row) =>
 const empty = { changes: [], skippedRows: [], sync: [] };
 const views = ["All", "Open", "Done", "To import"];
 
-function AssignmentRow({ row, checked, toggle, go }) {
+function AssignmentRow({ row, checked, toggle, go, choices, changeStatus, pending }) {
   const { title, due, subject, status, points, url, pageUrl, before, reason, remoteDone } = row;
   const linked = before && !row.entry;
   const changedDate =
@@ -84,7 +85,31 @@ function AssignmentRow({ row, checked, toggle, go }) {
       </td>
       <td className="notionPoints">{points ? points + " pts" : "—"}</td>
       <td className="notionState">
-        <span data-done={remoteDone}>{status || "No status"}</span>
+        {choices && before?.notionId && row.pageId === before.notionId ? (
+          <>
+            <select
+              className="notionStatusSelect"
+              aria-label={"Status for " + title}
+              value={pending || row.remoteStatus || ""}
+              data-done={pending ? pending === "done" : remoteDone}
+              onChange={(event) => changeStatus(row, event.target.value)}
+            >
+              {!choices[row.remoteStatus] && (
+                <option value={row.remoteStatus || ""} disabled>
+                  {status || "No status"}
+                </option>
+              )}
+              {Object.entries(choices).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {key === row.remoteStatus ? status : label}
+                </option>
+              ))}
+            </select>
+            {pending && <small>Pending sync</small>}
+          </>
+        ) : (
+          <span data-done={remoteDone}>{status || "No status"}</span>
+        )}
         {due &&
           isOverdue({
             status: (linked ? before.done : remoteDone) ? "done" : "todo",
@@ -141,6 +166,8 @@ export default function NotionImport({
   const [map, setMap] = useState({});
   const [selected, select] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState({});
+  const [syncWarning, setSyncWarning] = useState("");
   const [error, warn] = useState("");
   const [setup, setSetup] = useState("");
   const [notice, setNotice] = useState("");
@@ -231,12 +258,60 @@ export default function NotionImport({
     };
   }, [live, busy, editing, load]);
 
+  const choices = useMemo(
+    () => (live ? statusChoices(table.types[map.status], table.statuses?.[map.status]) : {}),
+    [live, table, map.status]
+  );
+  useEffect(() => {
+    if (!live) return;
+    function synced({ detail: { message, updates } }) {
+      setSyncWarning(message);
+      if (!updates.length) return;
+      const labels = new Map(updates.map((x) => [x.pageId, x.label]));
+      setTable((previous) => ({
+        ...previous,
+        rows: previous.rows.map((row) => {
+          if (!labels.has(row.pageId)) return row;
+          const cells = [...row.cells];
+          cells[map.status] = labels.get(row.pageId);
+          return { ...row, cells };
+        }),
+      }));
+      setPending((current) => {
+        const next = { ...current };
+        for (const { pageId, label } of updates)
+          if (message || choices[next[pageId]] === label) delete next[pageId];
+        return next;
+      });
+    }
+    window.addEventListener("leadora:notion-result", synced);
+    return () => window.removeEventListener("leadora:notion-result", synced);
+  }, [live, map.status, choices]);
+
+  async function changeStatus(row, status) {
+    const { pageId, before } = row;
+    if (!before?.notionId || before.notionId !== pageId || !choices[status]) return;
+    setPending((current) => ({ ...current, [pageId]: status }));
+    try {
+      const response = await fetch("/api/tasks", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: before.id, status }),
+      });
+      if (!response.ok) throw Error();
+      scheduleChanged();
+    } catch {
+      setPending((current) => ({ ...current, [pageId]: undefined }));
+      warn("Couldn’t save your status. Please try again.");
+    }
+  }
+
   const needsColumns = map.due < 0 || map.title < 0 || map.due === map.title;
   const { changes, skippedRows, sync } = useMemo(
-    () => (table && !needsColumns ? reviewNotion(table, map, items, data.courses) : empty),
-    [table, map, items, data.courses, needsColumns]
+    () => (table && !needsColumns ? reviewNotion(table, map, items, data.courses, !live) : empty),
+    [table, map, items, data.courses, needsColumns, live]
   );
-  // Apply only ID-linked status and missing course metadata once per live response.
+  // Live statuses are reconciled on the server. Only repair missing courses here.
   // Use the current planner revision and its normal conflict/transaction handling.
   useEffect(() => {
     if (!live || busy || editing || !table || applied.current === table) return;
@@ -320,7 +395,10 @@ export default function NotionImport({
               className="soft"
               disabled={loading || busy}
               aria-label={loading ? "Refreshing…" : "Refresh from Notion"}
-              onClick={() => load()}
+              onClick={() => {
+                load();
+                window.dispatchEvent(new Event("leadora:check-notion"));
+              }}
             >
               <RefreshCw size={16} />
               {loading ? (
@@ -353,20 +431,25 @@ export default function NotionImport({
           <div className="importInfo">
             <b>Connect your assignments database</b>
             <p>
-              Share it with a read-only Notion connection. In hosting settings, add NOTION_TOKEN,
-              NOTION_DATA_SOURCE_ID and NOTION_OWNER_USER_ID, then redeploy. Your Leadora user ID is{" "}
-              <code>{setup}</code>.
+              Give the Notion connection Read content and Update content access to your assignments
+              database. In hosting settings, add NOTION_TOKEN, NOTION_DATA_SOURCE_ID and
+              NOTION_OWNER_USER_ID, then redeploy. Your Leadora user ID is <code>{setup}</code>.
             </p>
             <p>You can also use a Notion CSV without a connection.</p>
           </div>
         )}
         {error && <p role="alert">{error}</p>}
+        {live && syncWarning && (
+          <p role="status" className="late">
+            {syncWarning}
+          </p>
+        )}
         {table && (
           <>
             <p>
               {live
-                ? "Task status syncs from Notion. Select new assignments and deadline changes to import."
-                : "Review the selected rows before importing. Live sync is paused for this preview."}
+                ? "Linked statuses sync both ways while Leadora is open. Select new assignments and changed deadlines to import."
+                : "Review the selected rows before importing. This preview won’t write to Notion."}
             </p>
             <details className="notionColumns" open={needsColumns}>
               <summary>Match columns</summary>
@@ -397,8 +480,8 @@ export default function NotionImport({
                 ))}
               </div>
               <p>
-                Nothing is written back to Notion. Use Due or the end of Date Span. Times are shown
-                in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Numeric dates use
+                Only linked statuses are sent to Notion. Use Due or the end of Date Span. Times are
+                shown in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Numeric dates use
                 month/day/year. Refresh restores automatic matching.
               </p>
             </details>
@@ -540,6 +623,9 @@ export default function NotionImport({
                           <AssignmentRow
                             key={row.index}
                             row={row}
+                            choices={Object.keys(choices).length ? choices : null}
+                            pending={pending[row.pageId]}
+                            changeStatus={changeStatus}
                             checked={chosen.has(key(row))}
                             go={go}
                             toggle={(e) => {
