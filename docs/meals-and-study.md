@@ -24,7 +24,9 @@ For direct transfer, set the server environment variable `INSTACART_API_KEY` to 
 
 Open **Notion** or **Assignments** to update tasks previously linked by Notion page ID. While either tab is active, Leadora also checks on return and roughly once per minute. **Refresh from Notion** checks immediately. This is one-way. Leadora never writes to Notion and never deletes assignments that disappear from the source.
 
-A refreshed assignment can receive a missing course and a changed completion state, even if the title and due date stayed the same. Notion status groups and common completion labels are supported. A dedicated Done or Completed checkbox takes precedence over Status. Unchanged Notion status preserves a local check or uncheck. On the first refresh, Leadora keeps older local completions if Notion says the assignment is open. Marking a previously completed assignment open again in Notion reopens the linked task on the next refresh.
+Refresh updates a linked assignment’s missing course and task status even when its title and deadline stay the same. **Doing** moves to **In Progress**, **To Do** and **Missed** move to **To Do**, and **Done** moves to **Done**. Missed stays open even if it belongs to Notion’s Complete group. Other custom statuses follow their Notion groups. A dedicated Done or Completed checkbox takes precedence over Status. Choose **Match columns** to review a different field.
+
+An unfinished task becomes **Overdue** after its due time, or after the end of the local day for a date without a time. It stays in its column on the original date and also appears on today’s board. Completing it clears the label. A refresh with unchanged Notion status preserves local board moves. When upgrading older imports, the first refresh keeps local checkmarks for To Do assignments and corrects Doing and Missed assignments.
 
 ### Manual preview
 
