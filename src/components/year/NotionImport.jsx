@@ -1,7 +1,7 @@
 "use client";
 import { useState, useMemo } from "react";
 import { CloudDownload, FileUp } from "lucide-react";
-import { uid, hm } from "@/lib/year/planner";
+import { uid, hm, fmt } from "@/lib/year/planner";
 import { csvTable, defaultMap, reviewNotion } from "@/lib/year/notion";
 
 const titles = { title: "Assignment title", due: "Due date", course: "Course", link: "Canvas URL" };
@@ -15,6 +15,58 @@ const key = (x) =>
     x.subject,
     x.before?.id,
   ]);
+const deadline = (due) =>
+  [fmt(due.date, { month: "short", day: "numeric", year: "numeric" }), hm(due.time)]
+    .filter(Boolean)
+    .join(" · ");
+
+function DeadlineRow({ row, checked, onChange }) {
+  const { title, subject, due, url, points, status, before, reason, fromSpan } = row;
+  const info = [subject, points && points + " pts", status].filter(Boolean).join(" · ");
+  const content = (
+    <>
+      <span>
+        <b>{title || "Untitled assignment"}</b>
+        {info && <small>{info}</small>}
+        {before && (
+          <small>
+            Update from {before.title} · {deadline(before)}
+          </small>
+        )}
+        {reason && <small>{reason}</small>}
+      </span>
+      {due && (
+        <span className="notionDue">
+          {deadline(due)}
+          {fromSpan && <small>From Date Span</small>}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <div className="notionRow">
+      {reason ? (
+        <div className="notionCells">{content}</div>
+      ) : (
+        <label className="notionCells">
+          <input type="checkbox" checked={checked} onChange={onChange} />
+          {content}
+        </label>
+      )}
+      {url && (
+        <a
+          href={url}
+          rel="noopener noreferrer"
+          target="_blank"
+          aria-label={"Open " + title + " in Canvas"}
+        >
+          Canvas ↗
+        </a>
+      )}
+    </div>
+  );
+}
+
 export default function NotionImport({ items, data, busy, save, go }) {
   const [table, setTable] = useState(null);
   const [map, setMap] = useState({});
@@ -22,9 +74,13 @@ export default function NotionImport({ items, data, busy, save, go }) {
   const [loading, setLoading] = useState(false);
   const [error, warn] = useState("");
   const [setup, setSetup] = useState("");
-  const { changes, skipped } = useMemo(
-    () => (table ? reviewNotion(table, map, items, data.courses) : { changes: [], skipped: 0 }),
-    [table, map, items, data.courses]
+  const needsColumns = map.due < 0 || map.title < 0 || map.due === map.title;
+  const { changes, skippedRows } = useMemo(
+    () =>
+      table && !needsColumns
+        ? reviewNotion(table, map, items, data.courses)
+        : { changes: [], skippedRows: [] },
+    [table, map, items, data.courses, needsColumns]
   );
   const picked = changes.filter((x) => (selected ? selected.includes(key(x)) : !x.before));
   async function load(file) {
@@ -51,7 +107,7 @@ export default function NotionImport({ items, data, busy, save, go }) {
         }
       }
       if (!result.rows.length) throw Error("This database has no accessible assignments.");
-      setMap(defaultMap(result.headers));
+      setMap(defaultMap(result.headers, result.types));
       setTable(result);
     } catch (e) {
       warn(e.message || "Couldn’t read the assignment list.");
@@ -73,8 +129,8 @@ export default function NotionImport({ items, data, busy, save, go }) {
       <section className="card">
         <h3>From Canvas to Leadora</h3>
         <p>
-          Run your Canvas extension and export to Notion as usual. Refresh here to review deadlines,
-          or export the Notion database as CSV and select the unzipped file.
+          Export your Canvas assignments to Notion, then refresh here to review them. You can also
+          choose an unzipped Notion CSV.
         </p>
         <div className="actions">
           <button className="primary" disabled={loading || busy} onClick={() => load()}>
@@ -110,83 +166,96 @@ export default function NotionImport({ items, data, busy, save, go }) {
         {loading && <p role="status">Checking assignments…</p>}
         {error && <p role="alert">{error}</p>}
         <p>
-          This import is one-way. It keeps your completion status and never deletes work. For date
-          ranges, Leadora uses the end. Use a Canvas URL column to recognize changed CSV deadlines.
+          Refresh only previews assignments. Import saves selected deadlines to Assignments, Tasks
+          and Calendar. Your Leadora completion status stays the same.
         </p>
       </section>
       {table && (
         <section className="card">
           <h3>Review deadlines</h3>
-          <div className="studyFields">
-            {Object.entries(titles).map(([name, title]) => (
-              <label key={name}>
-                {title}
-                <select
-                  value={map[name]}
-                  onChange={(e) => {
-                    select(null);
-                    setMap({ ...map, [name]: Number(e.target.value) });
-                  }}
-                >
-                  <option value="-1">
-                    {name === "title" || name === "due" ? "Choose column" : "None"}
-                  </option>
-                  {table.headers.map((h, i) => (
-                    <option key={i} value={i}>
-                      {h}
+          <details className="notionColumns" open={needsColumns}>
+            <summary>Match columns</summary>
+            <div className="studyFields">
+              {Object.entries(titles).map(([name, title]) => (
+                <label key={name}>
+                  {title}
+                  <select
+                    value={map[name]}
+                    onChange={(e) => {
+                      select(null);
+                      setMap({ ...map, [name]: Number(e.target.value) });
+                    }}
+                  >
+                    <option value="-1">
+                      {name === "title" || name === "due" ? "Choose column" : "None"}
                     </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          {map.due < 0 || map.title < 0 || map.due === map.title ? (
-            <p>Choose separate title and due date columns.</p>
+                    {table.headers.map((h, i) => (
+                      <option key={i} value={i}>
+                        {h}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <p>
+              Use the due date, or the end of a date range. Include the Canvas URL to match CSV
+              updates. Numeric dates use month/day/year.
+            </p>
+          </details>
+          {needsColumns ? (
+            <p role="status">
+              {table.types && table.headers.length === 1 && table.types[0] === "title"
+                ? "Notion only shared the title. Check that the connected data source is the assignments table with a Due column. You can also import its CSV."
+                : "Choose separate assignment title and due date columns above."}
+            </p>
           ) : (
             <>
-              <p>
-                {changes.length} new or updated · {skipped} unchanged, repeated or missing a usable
-                title or date. Times are shown in your local time zone. Check numeric dates, which
-                use month/day/year.
+              <p role="status">
+                {changes.length} new or updated · {skippedRows.length} skipped · Times in{" "}
+                {Intl.DateTimeFormat().resolvedOptions().timeZone}
               </p>
-              <div className="actions">
-                <button className="soft" onClick={() => select(changes.map(key))}>
-                  Select all
-                </button>
-                <button className="soft" onClick={() => select([])}>
-                  Clear selection
-                </button>
-              </div>
-              <div className="importList">
-                {changes.map((x) => (
-                  <label key={key(x)} className="studyRow">
-                    <input
-                      type="checkbox"
-                      checked={picked.includes(x)}
-                      onChange={(e) =>
-                        select(
-                          e.target.checked
-                            ? [...picked.map(key), key(x)]
-                            : picked.filter((y) => y !== x).map(key)
-                        )
-                      }
-                    />
-                    <span>
-                      <b>{x.entry.title}</b>
-                      <small>
-                        {x.subject}{" "}
-                        {x.before
-                          ? " · Update from " + x.before.date + " " + hm(x.before.time) + " → "
-                          : " · "}
-                        {x.entry.date} {hm(x.entry.time)}
-                      </small>
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <button className="primary" onClick={submit} disabled={busy || !picked.length}>
-                Import {picked.length} assignment{picked.length === 1 ? "" : "s"}
-              </button>
+              {changes.length > 0 && (
+                <>
+                  <div className="actions">
+                    <button className="soft" onClick={() => select(changes.map(key))}>
+                      Select all
+                    </button>
+                    <button className="soft" onClick={() => select([])}>
+                      Clear selection
+                    </button>
+                  </div>
+                  <div className="importList">
+                    {changes.map((x) => (
+                      <DeadlineRow
+                        key={key(x)}
+                        row={x}
+                        checked={picked.includes(x)}
+                        onChange={(e) =>
+                          select(
+                            e.target.checked
+                              ? [...picked.map(key), key(x)]
+                              : picked.filter((y) => y !== x).map(key)
+                          )
+                        }
+                      />
+                    ))}
+                  </div>
+                  <button className="primary" onClick={submit} disabled={busy || !picked.length}>
+                    Import {picked.length} assignment{picked.length === 1 ? "" : "s"}
+                  </button>
+                </>
+              )}
+              {skippedRows.length > 0 && (
+                <details open={!changes.length} className="notionColumns">
+                  <summary>Skipped assignments ({skippedRows.length})</summary>
+                  <div className="importList">
+                    {skippedRows.map((row, i) => (
+                      <DeadlineRow key={i} row={row} />
+                    ))}
+                  </div>
+                </details>
+              )}
             </>
           )}
         </section>

@@ -28,16 +28,20 @@ export function csvTable(text) {
     throw Error("Export a smaller view of your assignments.");
   return { headers, rows: records.map((cells) => ({ cells })) };
 }
-export function defaultMap(headers) {
+const column = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
+const rangeSeparator = /\s*(?:→|->| – )\s*/;
+export function defaultMap(headers, types = []) {
   function find(...labels) {
     for (const label of labels) {
-      const index = headers.findIndex((h) => h.toLowerCase().trim() === label);
+      const index = headers.findIndex((h) => column(h) === label);
       if (index >= 0) return index;
     }
     return -1;
   }
   return {
-    title: find("assignment", "name", "title", "assignment name", "task"),
+    title: types.includes("title")
+      ? types.indexOf("title")
+      : find("assignment", "name", "title", "assignment name", "task"),
     due: find("due date", "due", "deadline", "due at", "date span", "date"),
     course: find("course", "course code", "class", "subject"),
     link: find("url", "canvas url", "link", "assignment url", "canvas link"),
@@ -46,7 +50,7 @@ export function defaultMap(headers) {
 const pad = (n) => String(n).padStart(2, "0");
 export function notionDue(value) {
   const raw = String(value || "")
-    .split(/\s*(?:→|->| – )\s*/)
+    .split(rangeSeparator)
     .pop()
     .trim()
     .replace(/^@/, "");
@@ -81,16 +85,36 @@ const normalize = (s) =>
 export function reviewNotion(table, map, items, courses) {
   const seen = new Set(),
     claimed = new Set();
-  let skipped = 0;
+  const skippedRows = [];
+  const headers = table.headers.map(column);
+  const span = headers.indexOf("date span");
+  const points = headers.indexOf("points");
+  const status = headers.indexOf("status");
+  const useSpan = ["due", "due date", "deadline", "due at"].includes(headers[map.due]);
   const changes = [];
   for (const { cells, pageId } of table.rows) {
     const title = cells[map.title]?.trim();
-    const due = notionDue(cells[map.due]);
+    const value = cells[map.due]?.trim();
+    // A single start in Date Span can be an unlock date. Only fall back to a real range end.
+    const fromSpan = !value && useSpan && rangeSeparator.test(cells[span] || "");
+    const due = notionDue(fromSpan ? cells[span] : value);
     const subject = cells[map.course]?.trim() || "";
     const raw = cells[map.link] || "";
     const url = /^https?:\/\//i.test(raw) && raw.length <= 1000 ? raw : "";
+    const preview = {
+      title,
+      due,
+      subject,
+      url,
+      fromSpan,
+      points: cells[points],
+      status: cells[status],
+    };
     if (!due || !title || title.length > 500) {
-      skipped++;
+      skippedRows.push({
+        ...preview,
+        reason: !due ? "Missing or invalid due date" : "Missing or invalid title",
+      });
       continue;
     }
     const course = courses.find((c) =>
@@ -99,7 +123,7 @@ export function reviewNotion(table, map, items, courses) {
     const key =
       pageId || url || [normalize(title), normalize(subject), due.date, due.time].join("|");
     if (seen.has(key)) {
-      skipped++;
+      skippedRows.push({ ...preview, reason: "Repeated row" });
       continue;
     }
     seen.add(key);
@@ -114,13 +138,13 @@ export function reviewNotion(table, map, items, courses) {
       (existing.title !== title || existing.date !== due.date || (existing.time || "") !== due.time)
     ) {
       if (claimed.has(existing.id)) {
-        skipped++;
+        skippedRows.push({ ...preview, reason: "Repeated row" });
         continue;
       }
       claimed.add(existing.id);
       changes.push({
+        ...preview,
         before: existing,
-        subject,
         entry: {
           ...existing,
           title,
@@ -141,11 +165,11 @@ export function reviewNotion(table, map, items, courses) {
           (!x.course || !course || x.course === course)
       )
     ) {
-      skipped++;
+      skippedRows.push({ ...preview, reason: "Already in Leadora" });
       continue;
     }
     changes.push({
-      subject,
+      ...preview,
       entry: {
         title,
         ...due,
@@ -159,5 +183,5 @@ export function reviewNotion(table, map, items, courses) {
       },
     });
   }
-  return { changes, skipped };
+  return { changes, skipped: skippedRows.length, skippedRows };
 }
