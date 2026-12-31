@@ -19,6 +19,8 @@ import { useSyncedSetting } from "@/lib/synced-setting";
 import { add, fmt, weeks, initial, current } from "@/lib/year/planner";
 import {
   defaults,
+  styles,
+  menuStyle,
   blankWeek,
   byId,
   tools,
@@ -122,6 +124,8 @@ export default function Meals() {
   const { value: p, setValue, hydrated, owner } = useSyncedSetting(kitchen);
   const [date, setDate] = useState(() => initial(current()));
   const [message, note] = useState("");
+  const [query, setQuery] = useState("");
+  const [pantrySearch, setPantrySearch] = useState("");
   const [active, setActive] = useState(null);
   const [shoppingNow, setShopping] = useState(false);
   const [link, setLink] = useState(null);
@@ -135,6 +139,17 @@ export default function Meals() {
   const filled = w.plan.filter(Boolean).length;
   const ineligible = w.plan.filter((id, i) => id && !choices(p, i).some((r) => r.id === id)).length;
   const selected = byId.get(w.plan[active]);
+  const alternatives =
+    active === null
+      ? []
+      : choices(p, active).filter(
+          (r) =>
+            r !== selected &&
+            [r.title, tools[r.device], ...Object.keys(r.ingredients)]
+              .join(" ")
+              .toLowerCase()
+              .includes(query.trim().toLowerCase())
+        );
   const update = (change) => {
     setLink(null);
     note("");
@@ -142,6 +157,7 @@ export default function Meals() {
   };
   const patch = (change) => update({ weeks: { ...p.weeks, [start]: { ...w, ...change } } });
   function edit(i) {
+    setQuery("");
     setActive(i);
     popup.current.showModal();
   }
@@ -191,7 +207,7 @@ export default function Meals() {
         <div>
           <div className="kicker">LEADORA &nbsp; / &nbsp; MY KITCHEN</div>
           <h1>What’s cooking?</h1>
-          <p>Plan around your pantry, from quick breakfasts to jollof nights.</p>
+          <p>Mix jollof nights with quick pasta, chicken fried rice and freezer favorites.</p>
           <div className="flexy">
             <a href="#pantry">My pantry · {p.pantry.length}</a>
             <a href="#groceries">
@@ -257,6 +273,23 @@ export default function Meals() {
             </button>
           </div>
         </div>
+        <div className="flexy" style={{ marginTop: 14 }}>
+          <label htmlFor="menu-style" style={{ flex: "none" }}>
+            Meal style
+          </label>
+          <select
+            id="menu-style"
+            value={menuStyle(p)}
+            onChange={(e) => update({ style: e.target.value, ghana: e.target.value === "ghana" })}
+          >
+            {Object.entries(styles).map(([value, title]) => (
+              <option key={value} value={value}>
+                {title}
+              </option>
+            ))}
+          </select>
+          <small>Choose a style, then {filled ? "replan" : "plan"} or pick a meal to swap.</small>
+        </div>
         <p role="status">
           {message ||
             (filled
@@ -320,16 +353,26 @@ export default function Meals() {
         <section id="pantry">
           <h2>My pantry</h2>
           <p>Select what you have enough of for the week. Use cooked or canned beans and fish.</p>
+          <input
+            type="search"
+            aria-label="Find pantry ingredients"
+            placeholder="Find ingredients"
+            style={{ width: "100%", marginBottom: 10 }}
+            value={pantrySearch}
+            onChange={(e) => setPantrySearch(e.target.value)}
+          />
           <div className="flexy chips">
-            {foods.map((n) => (
-              <button
-                key={n}
-                aria-pressed={p.pantry.includes(n)}
-                onClick={() => update({ pantry: toggle(p.pantry, n) })}
-              >
-                {label(n)}
-              </button>
-            ))}
+            {foods
+              .filter((n) => n.includes(pantrySearch.trim().toLowerCase()))
+              .map((n) => (
+                <button
+                  key={n}
+                  aria-pressed={p.pantry.includes(n)}
+                  onClick={() => update({ pantry: toggle(p.pantry, n) })}
+                >
+                  {label(n)}
+                </button>
+              ))}
           </div>
           <label>
             <input
@@ -338,10 +381,6 @@ export default function Meals() {
               onChange={() => update({ strict: !p.strict })}
             />{" "}
             Only use what I have
-          </label>
-          <label>
-            <input type="checkbox" checked={p.ghana} onChange={() => update({ ghana: !p.ghana })} />{" "}
-            Ghanaian dishes only
           </label>
           <h3>My appliances</h3>
           <div className="flexy chips">
@@ -534,6 +573,13 @@ export default function Meals() {
                   ))}
                 </ul>
                 <p>{selected.method}</p>
+                {Object.keys(selected.ingredients).some(
+                  (n) => n.startsWith("frozen ") || n.startsWith("fully cooked")
+                ) && (
+                  <p>
+                    Follow the package directions for your appliance. Reheat leftovers to 165°F.
+                  </p>
+                )}
                 <div className="flexy">
                   <button
                     aria-pressed={p.favorite.includes(selected.id)}
@@ -549,19 +595,25 @@ export default function Meals() {
             <h3>
               <ArrowLeftRight size={17} /> {selected ? "Swap with" : "Available recipes"}
             </h3>
-            {choices(p, active)
-              .filter((r) => r !== selected)
-              .map((r) => (
-                <button className="pick" key={r.id} onClick={() => replace(r.id)}>
-                  {p.favorite.includes(r.id) ? "♥ " : ""}
-                  {r.title}
-                  <small>
-                    {tools[r.device]} · {r.minutes}m
-                  </small>
-                </button>
-              ))}
-            {!choices(p, active).some((r) => r !== selected) && (
-              <p>Broaden your pantry or appliance selections for more options.</p>
+            <input
+              aria-label="Search recipes"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search dishes, ingredients or appliances"
+              style={{ width: "100%", marginBottom: 10 }}
+            />
+            {alternatives.map((r) => (
+              <button className="pick" key={r.id} onClick={() => replace(r.id)}>
+                {p.favorite.includes(r.id) ? "♥ " : ""}
+                {r.title}
+                <small>
+                  {tools[r.device]} · {r.minutes}m
+                </small>
+              </button>
+            ))}
+            {!alternatives.length && (
+              <p>No matches. Try another search, meal style or appliance.</p>
             )}
           </>
         )}

@@ -9,6 +9,33 @@ export const tools = [
 export const slots = ["Breakfast", "Lunch", "Dinner"];
 export const units = {
   rice: "cup",
+  pasta: "ounce",
+  "shredded cheese": "ounce",
+  "frozen meatballs": "ounce",
+  "fully cooked chicken": "ounce",
+  "chicken thighs": "ounce",
+  "sirloin steak": "ounce",
+  "fully cooked BBQ ribs": "ounce",
+  "frozen fries": "ounce",
+  "frozen chicken nuggets": "ounce",
+  "frozen broccoli": "cup",
+  "frozen fried rice": "cup",
+  "frozen hash browns": "ounce",
+  "frozen dumplings": "each",
+  "frozen berries": "cup",
+  "ready rice": "cup",
+  "soy sauce": "teaspoon",
+  "garlic powder": "teaspoon",
+  "BBQ sauce": "tablespoon",
+  "black beans": "cup",
+  "frozen pizza rolls": "each",
+  "frozen ravioli": "ounce",
+  "instant noodles": "each",
+  "frozen mac and cheese": "ounce",
+  "frozen corn": "cup",
+  salsa: "tablespoon",
+  butter: "tablespoon",
+  "frozen chicken strips": "ounce",
   "black-eyed peas": "cup",
   "rolled oats": "cup",
   "millet flour": "cup",
@@ -44,6 +71,11 @@ const dish = (id, title, period, device, minutes, ingredients, method, ghana = t
   ingredients,
   method,
   ghana,
+});
+// Weeknight additions share the same pantry, serving sizes and grocery units.
+const easy = (id, title, period, device, minutes, ingredients, method, budget = true) => ({
+  ...dish(id, title, period, device, minutes, ingredients, method, false),
+  budget,
 });
 export const recipes = [
   dish(
@@ -306,6 +338,315 @@ export const recipes = [
     "Simmer drained cooked chickpeas with tomato sauce, ginger and half a cup of water. Stir in spinach to wilt.",
     false
   ),
+  easy(
+    "waffles",
+    "Frozen waffles & banana",
+    "AM",
+    3,
+    7,
+    { "frozen waffles": 2, bananas: 1 },
+    "Air fry the waffles in a single layer following the package directions. Top with sliced banana."
+  ),
+  easy(
+    "hash",
+    "Crispy hash brown bowl",
+    "AM",
+    3,
+    15,
+    { "frozen hash browns": 5, salsa: 2, "shredded cheese": 1 },
+    "Air fry the hash browns according to the bag. Top the hot potatoes with cheese and salsa."
+  ),
+  easy(
+    "burrito",
+    "Egg & cheese breakfast wrap",
+    "AM",
+    2,
+    9,
+    { eggs: 2, tortillas: 1, "shredded cheese": 1, oil: 1 },
+    "Scramble the eggs in a lightly oiled pan until set. Add the cheese, roll in a tortilla and brown seam side down."
+  ),
+  easy(
+    "berry",
+    "Frozen berry oats",
+    "AM",
+    0,
+    6,
+    { "rolled oats": 0.5, "frozen berries": 0.5, milk: 0.5 },
+    "Cook berries following the package. Combine with oats, milk and a splash of water in a large bowl. Microwave in short bursts until the oats are soft."
+  ),
+  easy(
+    "french",
+    "Cinnamon French toast",
+    "AM",
+    2,
+    12,
+    { bread: 2, eggs: 1, milk: 0.25, cinnamon: 0.25, butter: 0.5 },
+    "Beat the egg with milk and cinnamon. Dip the bread and pan-fry in butter until both sides are golden and the egg is cooked through."
+  ),
+  easy(
+    "sandwich",
+    "Peanut butter banana sandwich",
+    "AM",
+    2,
+    5,
+    { bread: 2, bananas: 1, "peanut butter": 1 },
+    "Toast the bread in a dry skillet and sandwich sliced banana with peanut butter."
+  ),
+  easy(
+    "egg-mug",
+    "Cheesy egg mug",
+    "AM",
+    0,
+    5,
+    { eggs: 2, milk: 0.25, "shredded cheese": 1 },
+    "Beat eggs and milk in a large microwave-safe mug. Microwave in 20-second bursts, stirring each time, until set throughout. Finish with cheese."
+  ),
+  easy(
+    "oat-cooker",
+    "Apple cinnamon rice cooker oats",
+    "AM",
+    1,
+    20,
+    { "rolled oats": 0.5, apples: 1, cinnamon: 0.25 },
+    "Use the porridge setting with the water amount recommended for oats. Add diced apple and cinnamon, then stir before serving."
+  ),
+  easy(
+    "egg-noodles",
+    "Breakfast egg noodles",
+    "AM",
+    4,
+    10,
+    { "instant noodles": 1, eggs: 1, spinach: 0.5 },
+    "Boil noodles with spinach. Stream in beaten egg while stirring, then simmer until the egg is fully set."
+  ),
+  easy(
+    "freezer-rice",
+    "Frozen fried rice bowl",
+    "PM",
+    0,
+    7,
+    { "frozen fried rice": 1.5, "frozen broccoli": 0.5 },
+    "Microwave the fried rice and broccoli separately as directed on their bags. Stir together and check for cold spots."
+  ),
+  easy(
+    "chicken-fried",
+    "Chicken fried rice",
+    "PM",
+    2,
+    15,
+    {
+      "ready rice": 1,
+      "fully cooked chicken": 3,
+      eggs: 1,
+      "mixed vegetables": 0.5,
+      "soy sauce": 1,
+      oil: 1,
+    },
+    "Stir-fry the vegetables in oil. Push aside and scramble the egg until set. Toss with cooked rice, diced chicken and soy sauce until hot throughout."
+  ),
+  easy(
+    "steak-fried",
+    "Steak fried rice",
+    "PM",
+    2,
+    22,
+    { "sirloin steak": 4, "ready rice": 1, "mixed vegetables": 0.5, "soy sauce": 1, oil: 1 },
+    "Sear steak in oil to 145°F and rest for 3 minutes before slicing. Stir-fry vegetables and cooked rice in the pan. Fold in soy sauce and steak.",
+    false
+  ),
+  easy(
+    "egg-fried",
+    "Garlic egg fried rice",
+    "PM",
+    2,
+    10,
+    { "ready rice": 1, eggs: 2, "soy sauce": 1, "garlic powder": 0.25, oil: 1 },
+    "Scramble eggs in oil until set. Stir in cooked rice, soy sauce and garlic powder. Toss until steaming and lightly crisp."
+  ),
+  easy(
+    "ribs",
+    "BBQ ribs & fries",
+    "PM",
+    3,
+    25,
+    { "fully cooked BBQ ribs": 8, "frozen fries": 5 },
+    "Use fully cooked ribs labeled for air frying. Heat the fries and ribs in separate batches per their packages. Check the ribs are hot through the thickest part.",
+    false
+  ),
+  easy(
+    "rib-bowl",
+    "BBQ rib rice bowl",
+    "PM",
+    0,
+    10,
+    { "fully cooked BBQ ribs": 6, "ready rice": 1, "frozen corn": 0.5 },
+    "Microwave fully cooked ribs, rice and corn separately according to their packages. Pull the meat off the bones and spoon it over the rice and corn.",
+    false
+  ),
+  easy(
+    "steak",
+    "Garlic butter steak & broccoli",
+    "PM",
+    2,
+    22,
+    { "sirloin steak": 6, butter: 1, "garlic powder": 0.5, "frozen broccoli": 1, oil: 1 },
+    "Cook broccoli as directed and set aside. Sear steak in oil, basting with garlic butter near the end. Check for 145°F and rest 3 minutes before slicing.",
+    false
+  ),
+  easy(
+    "steak-wrap",
+    "Steak & onion wraps",
+    "PM",
+    2,
+    20,
+    { "sirloin steak": 4, onions: 0.5, tortillas: 2, oil: 1, "shredded cheese": 1 },
+    "Soften sliced onions and set aside. Sear steak in oil to 145°F. Rest 3 minutes, slice thinly and roll with cheese and onions in warm tortillas.",
+    false
+  ),
+  easy(
+    "bbq-chicken",
+    "Crispi BBQ chicken thighs",
+    "PM",
+    3,
+    27,
+    { "chicken thighs": 6, "BBQ sauce": 2, "garlic powder": 0.5 },
+    "Season boneless thighs with garlic. Air fry in a single layer, turning halfway. Brush with BBQ sauce near the end and check the thickest part reaches 165°F."
+  ),
+  easy(
+    "strips",
+    "Chicken tenders & fries",
+    "PM",
+    3,
+    20,
+    { "frozen chicken strips": 5, "frozen fries": 4 },
+    "Use air-fryer-ready strips and fries. Cook in batches per each package. Check the centers of the strips reach 165°F."
+  ),
+  easy(
+    "nuggets",
+    "Crispy nugget wraps",
+    "PM",
+    3,
+    15,
+    { "frozen chicken nuggets": 4, tortillas: 2, "BBQ sauce": 1 },
+    "Air fry nuggets as directed until they reach 165°F. Cut in half and tuck into tortillas with BBQ sauce."
+  ),
+  easy(
+    "chicken-rice",
+    "One-pot chicken & rice",
+    "PM",
+    1,
+    28,
+    { rice: 0.5, "fully cooked chicken": 3, "mixed vegetables": 0.5, "garlic powder": 0.25 },
+    "Add rinsed rice and water to the rice line. Top with vegetables, diced cooked chicken and garlic powder. Run a rice cycle and check the chicken reaches 165°F before fluffing."
+  ),
+  easy(
+    "chicken-quesadilla",
+    "Chicken quesadilla",
+    "PM",
+    2,
+    12,
+    { tortillas: 2, "fully cooked chicken": 3, "shredded cheese": 1.5, salsa: 1 },
+    "Warm shredded chicken until steaming. Layer with cheese between tortillas, toast both sides in a skillet, then cut into wedges and serve with salsa."
+  ),
+  easy(
+    "pasta",
+    "Tomato spaghetti",
+    "PM",
+    4,
+    15,
+    { pasta: 3, "tomato sauce": 0.5, "garlic powder": 0.25 },
+    "Boil spaghetti until tender. Drain all but a splash of cooking water, stir in tomato sauce and garlic and simmer for two minutes."
+  ),
+  easy(
+    "meatball-pasta",
+    "Spaghetti & frozen meatballs",
+    "PM",
+    4,
+    25,
+    { pasta: 3, "frozen meatballs": 4, "tomato sauce": 0.75 },
+    "Boil and drain the pasta. Use fully cooked frozen meatballs and simmer them in the sauce according to the package until hot throughout. Toss with pasta."
+  ),
+  easy(
+    "chicken-pasta",
+    "Creamy chicken pasta",
+    "PM",
+    2,
+    20,
+    { pasta: 3, "fully cooked chicken": 3, milk: 0.25, "shredded cheese": 1, spinach: 1 },
+    "Boil and drain pasta. Heat chicken, milk and spinach gently in the same pot. When the chicken is hot throughout, stir in the cheese off the heat and toss with pasta."
+  ),
+  easy(
+    "buttered",
+    "Garlic butter noodles",
+    "PM",
+    4,
+    14,
+    { pasta: 3, butter: 1, "garlic powder": 0.5, spinach: 1 },
+    "Boil the pasta. Stir in spinach for the last minute. Drain, saving a spoon of cooking water, then toss with butter and garlic."
+  ),
+  easy(
+    "ravioli",
+    "Frozen ravioli marinara",
+    "PM",
+    4,
+    12,
+    { "frozen ravioli": 6, "tomato sauce": 0.5 },
+    "Boil frozen ravioli according to the bag, then drain. Warm the sauce in the same pot and gently fold the ravioli back in."
+  ),
+  easy(
+    "mac",
+    "Frozen mac & broccoli",
+    "PM",
+    0,
+    9,
+    { "frozen mac and cheese": 8, "frozen broccoli": 0.5 },
+    "Microwave each item according to its package, including standing time. Stir the broccoli into the mac and cheese."
+  ),
+  easy(
+    "pizza",
+    "Pizza rolls & corn",
+    "PM",
+    3,
+    14,
+    { "frozen pizza rolls": 8, "frozen corn": 0.5 },
+    "Use air-fryer-ready pizza rolls and corn. Air fry the corn in an approved solid tray and the rolls separately per package directions. Let the filling cool before eating."
+  ),
+  easy(
+    "dumplings",
+    "Dumpling noodle soup",
+    "PM",
+    4,
+    14,
+    { "frozen dumplings": 5, "instant noodles": 1, spinach: 1 },
+    "Boil dumplings according to package directions. Add noodles for their cooking time, then wilt spinach into the broth."
+  ),
+  easy(
+    "bean-rice",
+    "Black bean burrito bowl",
+    "PM",
+    0,
+    8,
+    { "ready rice": 1, "black beans": 0.5, "frozen corn": 0.5, salsa: 2 },
+    "Cook the corn as directed. Heat cooked rice and drained canned beans in a vented bowl. Mix with corn and spoon salsa over the top."
+  ),
+  easy(
+    "tuna-pasta",
+    "Tuna tomato pasta",
+    "PM",
+    4,
+    15,
+    { pasta: 3, tuna: 3, "tomato sauce": 0.5 },
+    "Boil the pasta and drain. Simmer tomato sauce with drained canned tuna. Stir the pasta back in to coat."
+  ),
+  easy(
+    "peanut-ramen",
+    "Peanut butter ramen",
+    "PM",
+    4,
+    9,
+    { "instant noodles": 1, "peanut butter": 1, "soy sauce": 1, "mixed vegetables": 0.5 },
+    "Cook the vegetables and noodles. Reserve a little broth before draining. Stir peanut butter and soy sauce into the broth and toss with noodles."
+  ),
 ];
 
 export const foods = [...new Set(recipes.flatMap((r) => Object.keys(r.ingredients)))].sort();
@@ -318,6 +659,7 @@ export const defaults = {
   weeks: {},
   strict: false,
   ghana: false,
+  style: "mixed",
 };
 export const blankWeek = {
   plan: Array(21).fill(""),
@@ -327,12 +669,34 @@ export const blankWeek = {
   portions: 1,
   round: 0,
 };
+export const styles = {
+  mixed: "Mixed favorites",
+  budget: "Quick & budget-friendly",
+  quick: "15 minutes or less",
+  freezer: "Freezer meals",
+  variety: "Beyond Ghanaian",
+  ghana: "Ghanaian only",
+};
+export const menuStyle = (p) => (p.ghana ? "ghana" : p.style || "mixed");
+function fitsStyle(r, style) {
+  if (style === "ghana") return r.ghana;
+  if (style === "variety") return !r.ghana;
+  if (style === "quick") return r.minutes <= 15;
+  if (style === "freezer") return Object.keys(r.ingredients).some((n) => n.startsWith("frozen "));
+  if (style === "budget")
+    return (
+      r.minutes <= 15 &&
+      (r.budget ||
+        ["eggs", "oats", "fried", "apple", "gari", "gob3", "rice", "bread"].includes(r.id))
+    );
+  return true;
+}
 export function choices(p, slot) {
   return recipes.filter(
     (r) =>
       r.period === (slot % 3 ? "PM" : "AM") &&
       p.devices.includes(r.device) &&
-      (!p.ghana || r.ghana) &&
+      fitsStyle(r, menuStyle(p)) &&
       Object.keys(r.ingredients).every(
         (n) => !p.avoid.includes(n) && (!p.strict || p.pantry.includes(n))
       )
@@ -350,6 +714,9 @@ export function generate(p, w) {
   for (let i = 0; i < 21; i++) {
     if (plan[i]) continue;
     const possible = choices(p, i);
+    // Rotate the mix across days and meals. A strong pantry match can still win.
+    const preferGhana = (i + Math.floor(i / 3) + w.round) % 5 < 3;
+    const mixed = menuStyle(p) === "mixed";
     const ranked = possible
       .map((r, k) => {
         const names = Object.keys(r.ingredients);
@@ -360,7 +727,7 @@ export function generate(p, w) {
           id: r.id,
           score:
             match * 5 +
-            Number(r.ghana) * 1.35 +
+            Number(mixed && r.ghana === preferGhana) * 1.35 +
             Number(p.favorite.includes(r.id)) * 2 -
             3 * (uses.get(r.id) || 0) -
             10 * Number(sameDay) +
