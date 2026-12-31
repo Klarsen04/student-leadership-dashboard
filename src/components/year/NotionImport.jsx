@@ -260,7 +260,8 @@ export default function NotionImport({
         if (sort === "Source order") return a.index - b.index;
         if (sort === "Name")
           return (a.title || "").localeCompare(b.title || "", undefined, { numeric: true });
-        const stamp = (r) => (r.due ? r.due.date + (r.due.time || "23:59") : "~");
+        if (!a.due || !b.due) return Number(!!b.due) - Number(!!a.due);
+        const stamp = (r) => r.due.date + (r.due.time || "23:59");
         return stamp(a).localeCompare(stamp(b));
       });
   }, [course, query, rows, view, sort]);
@@ -309,13 +310,26 @@ export default function NotionImport({
             )}
           </div>
           <div className="actions">
-            <button className="soft" disabled={loading || busy} onClick={() => load()}>
+            <button
+              className="soft"
+              disabled={loading || busy}
+              aria-label={loading ? "Refreshing…" : "Refresh from Notion"}
+              onClick={() => load()}
+            >
               <RefreshCw size={16} />
-              {loading ? "Refreshing…" : "Refresh from Notion"}
+              {loading ? (
+                "Refreshing…"
+              ) : (
+                <span>
+                  Refresh<span className="notionLong"> from Notion</span>
+                </span>
+              )}
             </button>
             <label className="soft filePicker">
               <FileUp size={16} />
-              Choose Notion CSV
+              <span>
+                Choose <span className="notionLong">Notion </span>CSV
+              </span>
               <input
                 type="file"
                 accept=".csv,text/csv"
@@ -345,9 +359,8 @@ export default function NotionImport({
           <>
             <p>
               {live
-                ? "Mark work done or reopen it in Notion to update linked tasks here. Select new work and deadline changes to import."
-                : "Review the selected rows before importing. Live sync is paused for this preview."}{" "}
-              Nothing is written back to Notion.
+                ? "Done syncs from Notion. Select new assignments and deadline changes to import."
+                : "Review the selected rows before importing. Live sync is paused for this preview."}
             </p>
             <details className="notionColumns" open={needsColumns}>
               <summary>Match columns</summary>
@@ -378,8 +391,9 @@ export default function NotionImport({
                 ))}
               </div>
               <p>
-                Use Due or the end of Date Span. Numeric dates use month/day/year. Refresh restores
-                automatic matching.
+                Nothing is written back to Notion. Use Due or the end of Date Span. Times are shown
+                in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Numeric dates use
+                month/day/year. Refresh restores automatic matching.
               </p>
             </details>
             {needsColumns ? (
@@ -444,7 +458,11 @@ export default function NotionImport({
                 <div className="row wrap notionSelection">
                   <div className="actions">
                     <small>
-                      {visible.length} shown · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                      {visible.length} shown
+                      <span className="notionLong">
+                        {" "}
+                        · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                      </span>
                     </small>
                     {!!available.length && (
                       <>
@@ -463,18 +481,32 @@ export default function NotionImport({
                   <div className="actions">
                     <button
                       className="soft"
+                      aria-label="View assignments"
                       onClick={() => showAssignments(rows.find((r) => r.before)?.before.date)}
                     >
-                      View assignments
+                      <span className="notionLong">View assignments</span>
+                      <span className="notionShort">View saved</span>
                     </button>
                     {!!available.length && (
                       <button
                         className="primary"
                         disabled={busy || loading || !picked.length}
+                        aria-label={
+                          "Import " +
+                          picked.length +
+                          " assignment" +
+                          (picked.length === 1 ? "" : "s")
+                        }
                         onClick={submit}
                       >
                         <CloudDownload size={16} />
-                        Import {picked.length} assignment{picked.length === 1 ? "" : "s"}
+                        <span>
+                          Import {picked.length}
+                          <span className="notionLong">
+                            {" "}
+                            assignment{picked.length === 1 ? "" : "s"}
+                          </span>
+                        </span>
                       </button>
                     )}
                   </div>
