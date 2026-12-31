@@ -13,10 +13,10 @@ function generateNonce() {
   return btoa(binary);
 }
 
-function setSecurityHeaders(response: NextResponse, nonce: string) {
+function contentSecurityPolicy(nonce: string) {
   // webpack HMR evaluates strings as JS in dev; allow eval only outside production.
   const devEval = process.env.NODE_ENV !== "production" ? " 'unsafe-eval'" : "";
-  const csp = [
+  return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}'${devEval} https://va.vercel-scripts.com`,
     // style-src allows 'unsafe-inline': React SSR + GSAP/Framer scroll animation
@@ -35,7 +35,9 @@ function setSecurityHeaders(response: NextResponse, nonce: string) {
     "base-uri 'self'",
     "form-action 'self'",
   ].join("; ");
+}
 
+function setSecurityHeaders(response: NextResponse, csp: string) {
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   response.headers.set("X-Frame-Options", "DENY");
@@ -47,6 +49,7 @@ function setSecurityHeaders(response: NextResponse, nonce: string) {
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const nonce = generateNonce();
+  const csp = contentSecurityPolicy(nonce);
 
   const isProtected = protectedPaths.some(
     (path) => pathname === path || pathname.startsWith(path + "/")
@@ -60,19 +63,22 @@ export function middleware(request: NextRequest) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
       const redirectResponse = NextResponse.redirect(loginUrl);
-      setSecurityHeaders(redirectResponse, nonce);
+      setSecurityHeaders(redirectResponse, csp);
       return redirectResponse;
     }
   }
 
   const requestHeaders = new Headers(request.headers);
+  // Next.js reads the nonce from the incoming CSP during server rendering.
+  // On Vercel, response headers alone reach the browser but not the renderer.
+  requestHeaders.set("Content-Security-Policy", csp);
   requestHeaders.set("x-nonce", nonce);
 
   const response = NextResponse.next({
     request: { headers: requestHeaders },
   });
 
-  setSecurityHeaders(response, nonce);
+  setSecurityHeaders(response, csp);
 
   return response;
 }
