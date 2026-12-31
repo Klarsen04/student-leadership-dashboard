@@ -156,3 +156,25 @@ test("automatic checks query status and date fields together, never notes or new
   );
   assert.deepEqual(table.rows[0].cells, ["Done", "2027-01-11", ""]);
 });
+
+test("semester imports remain stable on repeat saves and preserve earlier study stages", () => {
+  const semester = Array.from({ length: 107 }, (_, index) => ({
+    ...paper,
+    id: "paper-" + index,
+    date: new Date(Date.UTC(2027, 0, 10 + index)).toISOString().slice(0, 10),
+  }));
+  const { added, missed } = run(semester);
+  assert.equal(added.length, semester.length * 2);
+  assert.deepEqual(missed, []);
+  assert.equal(new Set(added.map((block) => block.studyRef)).size, added.length);
+  assert.equal(new Set(added.map((block) => block.startISO)).size, added.length);
+  assert.equal(run(semester, added).added.length, 0);
+
+  const moved = { ...semester[0], date: "2027-02-12" };
+  const past = added.filter((block) => block.studyRef === moved.id + "/0");
+  const replanned = planAutomatic([moved], past, prefs, zone, new Date("2027-01-09T05:00:00Z"));
+  assert.deepEqual(
+    replanned.added.map((block) => block.studyRef),
+    [moved.id + "/1"]
+  );
+});
