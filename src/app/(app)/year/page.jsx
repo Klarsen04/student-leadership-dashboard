@@ -224,7 +224,8 @@ function courseOptions(courses) {
   return courses.map((c) => (
     <option key={c.id} value={c.id}>
       {c.code ? c.code + " · " : ""}
-      {c.title} ({c.term})
+      {c.title}
+      {c.term ? " (" + c.term + ")" : ""}
     </option>
   ));
 }
@@ -376,7 +377,9 @@ function ItemList({ items, edit, update, courses, today, dates = false }) {
                 <strong>{x.title}</strong>
                 <div className="meta">
                   <span className={"tag " + (c?.color || tones[x.kind])}>
-                    {displayCourse(c) || x.tag || x.kind}
+                    {x.kind === "Assignment" && c
+                      ? [c.code, c.title].filter(Boolean).join(" · ")
+                      : displayCourse(c) || x.tag || x.kind}
                   </span>
                   {x.priority === "High" && <span className="late">High priority</span>}
                   {(x.series || x.source === "class") && ic(Repeat2, 15)}
@@ -927,6 +930,9 @@ export default function Home() {
             </select>
           )}
         </div>
+        {type === "Assignment" && data.items.some((item) => item.notionId) && (
+          <NotionImport {...{ items, data, busy, go, save }} editing={!!modal} background />
+        )}
         {filtered.length ? (
           <ItemList items={filtered} {...listProps} dates />
         ) : (
@@ -1434,7 +1440,14 @@ export default function Home() {
             ) : page === "Study" ? (
               <Study {...{ items, data, date, busy, go, save, edit }} ready={classesReady} />
             ) : page === "Notion" ? (
-              <NotionImport {...{ items, data, busy, go, save }} />
+              <NotionImport
+                {...{ items, data, busy, go, save }}
+                editing={!!modal}
+                showAssignments={(day) => {
+                  go("Assignments", day);
+                  setFilter("All");
+                }}
+              />
             ) : page === "Courses" || page === "Syllabi" ? (
               school()
             ) : page === "Goals & habits" || page === "Travel savings" ? (

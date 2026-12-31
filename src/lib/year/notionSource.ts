@@ -5,6 +5,7 @@ type Property = {
   date?: { start: string; end?: string };
   url?: string;
   status?: { name: string };
+  checkbox?: boolean;
   number?: number | null;
   select?: { name: string };
   multi_select?: { name: string }[];
@@ -20,6 +21,8 @@ function cell(v: Property) {
     case "date":
       if (!v.date) return "";
       return v.date.end ? v.date.start + " → " + v.date.end : v.date.start;
+    case "checkbox":
+      return v.checkbox === true ? "Done" : v.checkbox === false ? "To do" : "";
     case "status":
       return v.status?.name || "";
     case "number":
@@ -35,7 +38,35 @@ function cell(v: Property) {
   }
 }
 
-const supported = new Set(["title", "rich_text", "date", "url", "select", "multi_select"]);
+type Column = {
+  type: string;
+  status?: {
+    options: { id: string; name: string }[];
+    groups: { name: string; option_ids: string[] }[];
+  };
+};
+
+// Use group membership even if the user renamed "Done" to "Turned in".
+function statusOptions(column: Column) {
+  if (!column.status) return [];
+  const { groups, options } = column.status;
+  return options.flatMap((option) => {
+    const group = groups.find((g) => g.option_ids.includes(option.id))?.name;
+    if (!group || !["To-do", "In progress", "Complete"].includes(group)) return [];
+    return [{ name: option.name, done: group === "Complete" }];
+  });
+}
+
+const supported = new Set([
+  "title",
+  "rich_text",
+  "date",
+  "url",
+  "select",
+  "multi_select",
+  "checkbox",
+  "status",
+]);
 function failure(status: number) {
   if (status === 429 || status === 529)
     return { status: 503, error: "Notion is busy. Try again shortly." };
@@ -70,18 +101,18 @@ export async function fetchNotionTable(source: string, token: string, request = 
     });
   const schema = await read(base);
   if (!schema.ok) return failure(schema.status);
-  const { properties }: { properties: Record<string, { type: string }> } = await schema.json();
+  const { properties }: { properties: Record<string, Column> } = await schema.json();
   const headers = Object.keys(properties).filter(
     (name) =>
       supported.has(properties[name].type) ||
-      (properties[name].type === "status" && /^status$/i.test(name.trim())) ||
       (properties[name].type === "number" && /^points$/i.test(name.trim()))
   );
   const types = headers.map((name) => properties[name].type);
+  const statuses = headers.map((name) => statusOptions(properties[name]));
   const query = new URL(base + "/query");
   for (const name of headers) query.searchParams.append("filter_properties", name);
 
-  const rows: { pageId: string; cells: string[] }[] = [];
+  const rows: { pageId: string; pageUrl?: string; cells: string[] }[] = [];
   let cursor: string | undefined;
   for (let batch = 0; batch < 15; batch++) {
     const response = await read(query.href, {
@@ -94,9 +125,16 @@ export async function fetchNotionTable(source: string, token: string, request = 
     for (const page of data.results) {
       const props: Record<string, Property> = page.properties;
       if (!props || page.in_trash || page.archived) continue;
-      rows.push({ pageId: page.id, cells: headers.map((h) => (props[h] ? cell(props[h]) : "")) });
+      const pageUrl = /^https:\/\/(?:[a-z0-9-]+\.)*notion\.(so|site)\//i.test(page.url)
+        ? page.url
+        : undefined;
+      rows.push({
+        pageId: page.id,
+        pageUrl,
+        cells: headers.map((h) => (props[h] ? cell(props[h]) : "")),
+      });
     }
-    if (!data.has_more) return { headers, types, rows };
+    if (!data.has_more) return { headers, types, statuses, rows };
     cursor = data.next_cursor;
     if (!cursor) break;
     await new Promise((resolve) => setTimeout(resolve, 350));

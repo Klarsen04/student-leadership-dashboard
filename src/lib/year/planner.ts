@@ -11,6 +11,8 @@ export type Item = {
   detail?: string;
   link?: string;
   notionId?: string;
+  notionDone?: boolean;
+  notionCourse?: string;
   studyRef?: string;
   done?: boolean;
   priority?: string;

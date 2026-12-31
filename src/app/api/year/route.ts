@@ -28,6 +28,8 @@ const entry = z.object({
   file: str.optional(),
   link: z.string().max(1000).optional(),
   notionId: id.optional(),
+  notionDone: z.boolean().optional(),
+  notionCourse: str.optional(),
   studyRef: z.string().max(500).optional(),
   startISO: z.iso.datetime(),
   endISO: z.iso.datetime(),
