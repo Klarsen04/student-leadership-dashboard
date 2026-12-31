@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notionOwner, queueStatus, queueScope, readPlanner } from "@/lib/year/notionQueue";
+import { replanStudy, setStudyDeadline, writeStudyPlanner } from "@/lib/year/replanStudy";
 import { createTaskSchema, updateTaskSchema } from "@/lib/validations";
 
 export async function GET(req: NextRequest) {
@@ -146,25 +147,44 @@ export async function PATCH(req: NextRequest) {
 
   const userId = session.user.id;
   const status = fields.status;
-  if (status && notionOwner(userId)) {
-    const updated = await prisma.$transaction(async (tx) => {
-      const planner = await readPlanner(tx, userId);
-      const item = planner?.doc.data.items.find(
-        (x) => x.id === id && x.kind === "Assignment" && x.notionId
-      );
-      if (status === "missed" && !item) return null;
-      const task = await tx.task.update({ where: { id, userId }, data });
-      if (item) await queueStatus(tx, userId, item, status);
-      return task;
-    });
+  if (status || fields.dueDate !== undefined) {
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        const planner = await readPlanner(tx, userId);
+        const item = planner?.doc.data.items.find(
+          (x) => x.id === id && x.kind === "Assignment" && (x.notionId || x.autoStudy)
+        );
+        if (status === "missed" && (!item?.notionId || !notionOwner(userId))) return null;
+        const before = item?.autoStudy
+          ? await tx.task.findFirst({
+              where: { id, userId },
+              select: { status: true, dueDate: true },
+            })
+          : null;
+        const task = await tx.task.update({ where: { id, userId }, data });
+        if (item && status) await queueStatus(tx, userId, item, status);
+        if (
+          planner &&
+          item &&
+          before &&
+          ((before.status === "done") !== (task.status === "done") ||
+            before.dueDate?.getTime() !== task.dueDate?.getTime())
+        ) {
+          item.done = task.status === "done";
+          if (task.dueDate && planner.doc.data.studyZone)
+            setStudyDeadline(item, task.dueDate, planner.doc.data.studyZone);
+          await replanStudy(tx, userId, planner.doc, new Set([id]));
+          await writeStudyPlanner(tx, userId, planner);
+        }
+        return task;
+      },
+      { timeout: 15000 }
+    );
     return updated
       ? NextResponse.json(updated)
       : NextResponse.json({ error: "Assignment not linked" }, { status: 400 });
   }
-  if (status === "missed")
-    return NextResponse.json({ error: "Assignment not linked" }, { status: 400 });
   const task = await prisma.task.update({ where: { id, userId }, data });
-
   return NextResponse.json(task);
 }
 
@@ -218,6 +238,14 @@ export async function DELETE(req: NextRequest) {
     await tx.userData.deleteMany({ where: { userId, scope, value: { in: [...ids] } } });
     await tx.userData.deleteMany({ where: { userId, scope: queueScope, key: { in: [...ids] } } });
     await tx.task.deleteMany({ where: { userId, id: { in: [...ids] } } });
+    const planner = await readPlanner(tx, userId);
+    if (
+      planner?.doc.data.items.some((x) => x.kind === "Assignment" && x.autoStudy && ids.has(x.id))
+    ) {
+      planner.doc.data.items = planner.doc.data.items.filter((x) => !ids.has(x.id));
+      await replanStudy(tx, userId, planner.doc, ids);
+      await writeStudyPlanner(tx, userId, planner);
+    }
     return true;
   });
   return NextResponse.json({ success: deleted }, { status: deleted ? 200 : 404 });

@@ -59,6 +59,18 @@ export function defaultMap(headers, types = []) {
     link: find("url", "canvas url", "link", "assignment url", "canvas link"),
   };
 }
+// The first selected field is also the only outbound write target.
+export function syncFields(names, types) {
+  const { status, due } = defaultMap(names, types);
+  if (status < 0) return [];
+  if (due < 0 || types[due] !== "date") return [status];
+  const span = names.findIndex((n, i) => column(n) === "date span" && types[i] === "date");
+  return span >= 0 &&
+    span !== due &&
+    ["due", "due date", "due at", "deadline"].includes(column(names[due]))
+    ? [status, due, span]
+    : [status, due];
+}
 const pad = (n) => String(n).padStart(2, "0");
 export function notionDue(value) {
   const raw = String(value || "")
@@ -159,6 +171,12 @@ function matchCourse(courses, subject) {
   if (matches.length === 1) return matches[0];
 }
 
+function importInstant({ date, time }) {
+  if (!time) return new Date(date).toISOString();
+  const instant = new Date(date + "T" + time).toISOString();
+  return instant.replace("T00:00:00.000Z", "T00:00:00.001Z");
+}
+
 export function reviewNotion(table, map, items, courses, syncStatuses = true) {
   const seen = new Set(),
     claimed = new Set();
@@ -166,6 +184,7 @@ export function reviewNotion(table, map, items, courses, syncStatuses = true) {
     changes = [],
     sync = [];
   const headers = table.headers.map(column);
+  const defaultDue = defaultMap(table.headers, table.types).due;
   const span = headers.indexOf("date span"),
     points = headers.indexOf("points"),
     category = headers.indexOf("category");
@@ -243,6 +262,11 @@ export function reviewNotion(table, map, items, courses, syncStatuses = true) {
       : {};
     const metadata = {
       ...statusFields,
+      autoStudy: true,
+      // Only follow the default Notion date field. Custom mappings remain reviewable.
+      ...(pageId && due
+        ? { notionDue: map.due === defaultDue ? importInstant(due) : "manual" }
+        : {}),
       ...(subject ? { notionCourse: subject } : {}),
     };
     if (linked && (missingCourse || statusChanged)) {
@@ -267,6 +291,10 @@ export function reviewNotion(table, map, items, courses, syncStatuses = true) {
     if (before) {
       const assign = missingCourse || changedCourse;
       if (
+        (pageId &&
+          before.notionDue &&
+          before.notionDue !== "manual" &&
+          before.notionDue !== metadata.notionDue) ||
         before.title !== title ||
         before.date !== due.date ||
         (before.time || "") !== due.time ||

@@ -91,7 +91,7 @@ export async function fetchNotionTable(
   source: string,
   token: string,
   request = fetch,
-  selectStatus?: (headers: string[], types: string[]) => number
+  selectStatus?: (headers: string[], types: string[]) => number | number[]
 ) {
   const base = "https://api.notion.com/v1/data_sources/" + source;
   const read = (url: string, body?: object) =>
@@ -119,7 +119,12 @@ export async function fetchNotionTable(
     available,
     available.map((name) => properties[name].type)
   );
-  const headers = statusIndex === undefined ? available : [available[statusIndex]].filter(Boolean);
+  const headers =
+    statusIndex === undefined
+      ? available
+      : (Array.isArray(statusIndex) ? statusIndex : [statusIndex])
+          .map((i) => available[i])
+          .filter(Boolean);
   if (!headers.length && selectStatus)
     return { status: 422, error: "Choose a Status property in your Notion assignments database." };
   const types = headers.map((name) => properties[name].type);

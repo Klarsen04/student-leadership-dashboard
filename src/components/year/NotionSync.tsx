@@ -18,15 +18,15 @@ export function NotionSync() {
       clearTimeout(timer);
       timer = setTimeout(check, Math.max(delay, blockedUntil - Date.now()));
     }
-    function announce(message: string, updates: unknown[] = []) {
+    function announce(message: string, updates: unknown[] = [], datesChanged = false) {
       if (message && lastWarning !== message)
         toast.warning(message, { id: "notion-status", duration: 9000 });
       if (!message && lastWarning) toast.dismiss("notion-status");
       lastWarning = message;
       window.dispatchEvent(
-        new CustomEvent("leadora:notion-result", { detail: { message, updates } })
+        new CustomEvent("leadora:notion-result", { detail: { message, updates, datesChanged } })
       );
-      if (updates.length) scheduleChanged(true);
+      if (updates.length || datesChanged) scheduleChanged(true);
     }
     async function check() {
       if (!alive || (document.hidden && !localEdit) || !navigator.onLine) return;
@@ -39,7 +39,10 @@ export function NotionSync() {
       try {
         const response = await fetch("/api/notion/sync", {
           method: "POST",
-          headers: { "X-Leadora": "status-sync" },
+          headers: {
+            "X-Leadora": "status-sync",
+            "X-Study-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone,
+          },
           cache: "no-store",
           keepalive: true,
         });
@@ -48,7 +51,7 @@ export function NotionSync() {
         if (result.retryAfter) blockedUntil = Date.now() + result.retryAfter * 1000;
         if (!response.ok && !result.error) return;
         if (result.updates || result.error)
-          announce(result.error || result.warning || "", result.updates);
+          announce(result.error || result.warning || "", result.updates, result.datesChanged);
       } catch {
         if (alive) announce("Notion sync is delayed. Saved changes will retry automatically.");
       } finally {

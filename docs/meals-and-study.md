@@ -17,7 +17,7 @@ For direct transfer, set the server environment variable `INSTACART_API_KEY` to 
 1. Continue using [Notion Assignment Import](https://github.com/JamesNZL/notion-assignment-import) to export assignments from Canvas to Notion.
 2. Open **2027 Planner → Academics → Notion**. The private assignment table loads automatically. Search by title or course, filter by course or completion, or use **To import** to see pending changes. Use the **Notion** and **Canvas** links to open the original pages.
 3. Check due dates in your local time zone. **Due** takes priority over **Date Span**. If Due is empty and a full range exists, Leadora uses the end of the range. Numeric dates use month/day/year.
-4. Choose which visible rows to save and select **Import**. New work starts selected. Changes to an existing title, deadline or course assignment require review. Leadora stores the assignment and its linked task together. **Calendar** on a linked row shows the saved deadline in the planner. The main calendar shows open tasks. Completed work stays visible under **Assignments → Done** and on the planner calendar.
+4. Choose which visible rows to save and select **Import**. New work starts selected. Importing open work also books available study time on both calendars. You still choose whether to accept a changed title or course. Leadora stores the assignment and its linked task together. **Calendar** on a linked row shows the saved deadline in the planner. The main calendar shows open tasks. Completed work stays visible under **Assignments → Done** and on the planner calendar.
 5. **View assignments** includes completed work. Under **Courses**, Leadora uses the course label provided by Notion, reuses a matching course where possible and creates missing ones. If the source contains only a code, you can edit the course name in Leadora.
 
 ### Automatic two-way status sync
@@ -35,7 +35,7 @@ Change a linked assignment from Tasks, Calendar, the planner, or the status pick
 
 Use the linked row’s status picker to mark a task **Missed** explicitly. An overdue date alone never writes Missed to Notion. Other status labels follow their Notion groups. Leadora uses existing Status or Select options. If the database has a dedicated Done or Completed checkbox, it takes precedence and represents completion only. Use a Status property without a competing completion checkbox for all four states.
 
-If Notion denies a write, the task stays saved in Leadora and retries automatically. If you change the same status in both apps between checks, Leadora keeps the Notion status and warns you. You can then choose another status. Only items already linked by page ID in the configured data source can be updated. Refresh can still fill in missing courses. New assignments, title changes and changed deadlines require review. Leadora never deletes work that disappears from Notion.
+If Notion denies a write, the task stays saved in Leadora and retries automatically. If you change the same status in both apps between checks, Leadora keeps the Notion status and warns you. You can then choose another status. Only items already linked by page ID in the configured data source can be updated. Refresh can still fill in missing courses. New assignments, title changes and conflicting deadlines require review. Leadora never deletes work that disappears from Notion.
 
 An unfinished task becomes **Overdue** after its due time, or after the end of the local day for a date without a time. It stays in its column on the original date and also appears on today’s board. Completing it clears the label. A refresh with unchanged Notion status preserves local board moves. When upgrading older imports, the first refresh keeps local checkmarks for To Do assignments and corrects Doing and Missed assignments.
 
@@ -62,9 +62,28 @@ The server reads the data source schema and explicitly requests the supported fi
 
 ## Schedule study sessions
 
+### Automatic sessions for Notion
+
+1. Set your available days and hours, session length and daily limit under **Academics → Study**. The defaults are 5 to 9 pm, 45 minutes and at most two sessions per day.
+2. Under **Academics → Notion**, select the assignments and choose **Import**. The same scheduling works for a Notion CSV. There is no second Schedule step. Leadora plans the week leading up to each deadline, even when it is outside the week on screen.
+3. Look in **Calendar**, the planner calendar or **Study → Already scheduled** for the relevant week. Upcoming automatic sessions are identified under Study. The import message reports how many sessions were booked and how many could not fit.
+
+Assignments aim for Start and Finish two and one days before the deadline. Tests, quizzes and exams aim for Recall, Practice and Review six, three and one days before. Leadora skips unavailable times and keeps a ten-minute gap around commitments. For work due today, it can fit a final session before the deadline. If there is no room, you can adjust your availability and use Study to add sessions manually.
+
+| Change | Calendar effect |
+| --- | --- |
+| Move a linked deadline in Leadora | Replan remaining automatic sessions immediately. Leadora does not write due dates to Notion. |
+| Move a linked deadline in Notion | On the next automatic check, update the saved deadline and its future sessions when the Leadora date still matches the last import. |
+| Mark Done in either app | Clear future automatic sessions for that assignment. Keep past and in-progress sessions, manual bookings and unrelated events. |
+| Reopen work | Book remaining stages where possible, using your current hours. |
+
+Previously linked Notion assignments with matching dates join automatic scheduling on the next check. When dates disagree, review the saved date in **Academics → Notion** and import the change only if you want the Notion date. Blank dates and custom date mappings do not silently replace deadlines. CSV files have no live connection. Changing the availability settings alone does not move existing bookings.
+
+### Syllabi, class reviews and manual sessions
+
 Upload a syllabus under **Academics → Syllabi**, review extracted dates and select which assignments to save. Scans may need manual entry. Add class meetings with their times in Calendar or **Academics → Study → Add class time**. Use **Add test** with a title containing test, quiz, exam, midterm or final and enter the date and time. A timed deadline with no end time reserves an hour. Use a calendar event with start and end times for a longer exam.
 
-In **Study**, select the first day of a seven-day window, available days, free hours, session duration and daily cap. Review proposals, uncheck any you want to skip and choose **Schedule**. Proposals include practice before tests, assignment work and class reviews. They leave ten minutes around timed commitments and skip past slots. Saved sessions are ordinary calendar events. If you move a deadline or change availability, review previously saved blocks and move or delete them as needed. This planner does not automatically move accepted events.
+In **Study**, select the first day of a seven-day window, available days, free hours, session duration and daily cap. Review proposals, uncheck any you want to skip and choose **Schedule**. Proposals include practice before tests, assignment work and class reviews. They leave ten minutes around timed commitments and skip past slots. These manually accepted calendar events stay where you put them, even if an assignment is completed or rescheduled.
 
 ## Regression checks
 

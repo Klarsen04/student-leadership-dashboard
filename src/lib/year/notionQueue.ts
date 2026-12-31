@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Item } from "./planner";
 import type { Prisma } from "@prisma/client";
 
 export const queueScope = "notion-status";
@@ -11,7 +12,8 @@ export type Link = {
   notionDone?: boolean;
   done?: boolean;
 };
-export type Planner = { revision: string; data: { items: Link[] } };
+export type StoredItem = Item & { startISO: string; endISO: string };
+export type Planner = { revision: string; data: { items: StoredItem[]; studyZone?: string } };
 export type Pending = { pageId: string; source: string; status: string; change: string };
 
 export function notionOwner(userId: string) {

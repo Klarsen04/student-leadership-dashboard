@@ -15,6 +15,8 @@ export type Item = {
   notionStatus?: "todo" | "in_progress" | "missed" | "done";
   notionCourse?: string;
   studyRef?: string;
+  autoStudy?: boolean;
+  notionDue?: string;
   done?: boolean;
   priority?: string;
   series?: string;

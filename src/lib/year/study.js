@@ -1,3 +1,8 @@
+export const studySettings = {
+  key: "study-hours-v1",
+  fallback: { from: "17:00", to: "21:00", days: [0, 1, 2, 3, 4, 5, 6], duration: 45, limit: 2 },
+};
+
 // Work in local calendar days, so a 6 pm study session stays at 6 pm across DST.
 const pad = (n) => String(n).padStart(2, "0");
 const time = (n) => pad(Math.floor(n / 60)) + ":" + pad(n % 60);
@@ -42,9 +47,14 @@ export function suggestStudy(items, config, now = new Date()) {
   function available(row) {
     if (!row.open || row.count >= limit) return null;
     for (let t = minutes(from); t + duration <= minutes(to); t += 15) {
-      const stamp = new Date(row.date + "T" + time(t));
-      if (stamp <= now || stamp.getHours() !== Math.floor(t / 60)) continue;
-      if (!row.blocks.some(([a, b]) => t < b && t + duration > a)) return t;
+      if (row.blocks.some(([a, b]) => t < b && t + duration > a)) continue;
+      if (config.validSlot) {
+        if (!config.validSlot(row.date, time(t), time(t + duration))) continue;
+      } else {
+        const stamp = new Date(row.date + "T" + time(t));
+        if (stamp <= now || stamp.getHours() !== Math.floor(t / 60)) continue;
+      }
+      return t;
     }
     return null;
   }
@@ -82,6 +92,7 @@ export function suggestStudy(items, config, now = new Date()) {
   const targets = items
     .filter(
       (x) =>
+        (!config.targetId || config.targetId === x.id) &&
         !x.done &&
         !x.studyRef &&
         (x.kind === "Assignment" || exam(x)) &&
@@ -100,7 +111,7 @@ export function suggestStudy(items, config, now = new Date()) {
     const ready = steps
       .map((n, i) => ({ i, date: later(x.date, -n) }))
       .filter((t) => t.date <= last);
-    const before = later(x.date, -1);
+    const before = config.sameDay ? x.date : later(x.date, -1);
     const count = calendar.filter(
       (row) =>
         row.date <= before &&
@@ -149,7 +160,7 @@ export function suggestStudy(items, config, now = new Date()) {
     }
   }
   for (const x of items.filter(
-    (x) => x.kind === "Class" && !exam(x) && x.date >= start && x.date <= last
+    (x) => !config.targetId && x.kind === "Class" && !exam(x) && x.date >= start && x.date <= last
   )) {
     const first = calendar.find((row) => row.date === x.date);
     // Only review a class after it finishes.
