@@ -24,6 +24,7 @@
 // duplicate one to write in it — which is what keeps a stray stroke out of a
 // notebook every other user shares.
 
+import { identifyPlanner } from "@/lib/planner-2027";
 import type { Hotspot } from "@/lib/planner";
 import type { PlannerInfo } from "@/lib/planners";
 import { clearLocalPlanner } from "@/lib/planner-ink";
@@ -137,12 +138,19 @@ export async function idbDelete(store: string, key: IDBValidKey): Promise<void> 
   }
 }
 
-/** This device's notebooks, newest first. Local only — see loadUserPlanners. */
+// Older imports can acquire navigation without replacing the PDF or changing
+// the notebook ID used for their handwriting. Preserve native PDF annotations.
+function restoreNavigation(meta: UserPlanner): UserPlanner {
+  if (!meta.pdfKey || meta.template || (meta.links && Object.keys(meta.links).length)) return meta;
+  const template = identifyPlanner(meta.name, meta.pdfPages ?? meta.pages, meta.aspect);
+  return template ? { ...meta, template, pdfPages: meta.pdfPages ?? meta.pages } : meta;
+}
+
 export async function listUserPlanners(): Promise<UserPlanner[]> {
   if (typeof indexedDB === "undefined") return [];
   try {
     const all = await tx<UserPlanner[]>(META_STORE, "readonly", (s) => s.getAll() as IDBRequest<UserPlanner[]>);
-    return all.sort((a, b) => b.createdAt - a.createdAt);
+    return all.map(restoreNavigation).sort((a, b) => b.createdAt - a.createdAt);
   } catch {
     return [];
   }
@@ -170,14 +178,13 @@ async function putMeta(meta: UserPlanner) {
 /**
  * Whether this device holds the PDF an imported notebook needs.
  *
- * A copy or a blank notebook needs no file, so they're always openable. An import
- * that syncs to a second device arrives without its PDF; the library says so and
- * offers to re-add it rather than opening a notebook that can't render.
+ * Originals and copies share the same local file. Only metadata travels with
+ * the account, so offer to reattach the PDF on a new device.
  */
 export async function fileMissing(meta: PlannerInfo): Promise<boolean> {
-  const p = meta as UserPlanner;
-  if (p.kind !== "import" || !p.pdfKey) return false;
-  return (await getFile(p.pdfKey)) === null;
+  const key = meta.pdfKey;
+  if (!key) return false;
+  return tx(FILE_STORE, "readonly", store => store.count(key)).then(count => !count, () => true);
 }
 
 /**
@@ -233,7 +240,7 @@ export async function syncUserPlanners(): Promise<UserPlanner[]> {
   }
   if (push.length) void pushDocs("notebook", push);
 
-  return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
+  return [...byId.values()].map(restoreNavigation).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function renameUserPlanner(id: string, name: string) {
@@ -274,7 +281,10 @@ export async function deleteUserPlanner(id: string) {
   void deleteDoc("pageIndex", id);
   if (meta?.pdfKey) {
     const stillUsed = all.some((m) => m.id !== id && m.pdfKey === meta.pdfKey);
-    if (!stillUsed) await tx(FILE_STORE, "readwrite", (s) => s.delete(meta.pdfKey!));
+    if (!stillUsed) {
+      await idbDelete(FILE_STORE, meta.pdfKey);
+      await idbDelete(FILE_STORE, "cover-" + meta.pdfKey);
+    }
   }
   if (meta && meta.kind !== "import") {
     clearLocalPlanner(id);
@@ -470,10 +480,10 @@ export async function importPdf(file: File, onProgress?: ImportProgress): Promis
     throw new Error(`That PDF is ${(file.size / 1024 / 1024).toFixed(0)} MB — the limit is ${MAX_IMPORT_BYTES / 1024 / 1024} MB.`);
   }
   onProgress?.("reading", 0, 1);
-  const bytes = await file.arrayBuffer();
-  // pdf.js takes ownership of the buffer it parses, so keep a copy for storage.
-  const { doc, close } = await openPdf(bytes.slice(0));
+  // The File is immutable. Only materialise one buffer for the PDF worker.
+  const { doc, close } = await openPdf(await file.arrayBuffer());
   let W: number, H: number, pages: number, links: Record<string, Hotspot[]>;
+  let template: string | undefined;
   try {
     pages = doc.numPages;
     if (!pages) throw new Error("That PDF has no pages.");
@@ -486,8 +496,10 @@ export async function importPdf(file: File, onProgress?: ImportProgress): Promis
     const first = await doc.getPage(1);
     ({ width: W, height: H } = first.getViewport({ scale: 1 }));
 
-    onProgress?.("links", 0, pages);
-    links = await extractLinks(doc, pages, (done) => onProgress?.("links", done, pages));
+    template = identifyPlanner(file.name, pages, W / H);
+    // These editions have thousands of targets. Rebuild them per page instead
+    // of syncing a multi-megabyte map or scanning every page on the main thread.
+    links = template ? {} : await extractLinks(doc, pages, (done) => onProgress?.("links", done, pages));
   } finally {
     // Always let the worker go, including on a rejected import.
     await close().catch(() => {});
@@ -496,14 +508,14 @@ export async function importPdf(file: File, onProgress?: ImportProgress): Promis
   const existing = await listUserPlanners();
   const id = newId("u", new Set(existing.map((m) => m.id)));
   const pdfKey = `pdf-${id}`;
-  await putFile(pdfKey, new Blob([bytes], { type: "application/pdf" }));
+  await putFile(pdfKey, file.slice(0, file.size, "application/pdf"));
 
   const linkCount = Object.values(links).reduce((n, l) => n + l.length, 0);
   const meta: UserPlanner = {
     id,
     kind: "import",
     name: file.name.replace(/\.pdf$/i, "").slice(0, 80) || "Imported notebook",
-    description: linkCount
+    description: template ? "Linked 2027 planner · Tap dates and tabs with the hand tool" : linkCount
       ? `Imported PDF · ${pages} pages · ${linkCount} tappable links`
       : `Imported PDF · ${pages} pages`,
     category: USER_CATEGORY,
@@ -512,6 +524,8 @@ export async function importPdf(file: File, onProgress?: ImportProgress): Promis
     sizeMb: Number((file.size / 1024 / 1024).toFixed(1)),
     createdAt: Date.now(),
     pdfKey,
+    pdfPages: pages,
+    template,
     links: Object.keys(links).length ? links : undefined,
   };
   await putMeta(meta);
@@ -530,15 +544,14 @@ export async function importPdf(file: File, onProgress?: ImportProgress): Promis
  * stroke sitting on the wrong page, and silently is the worst way to find out.
  */
 export async function attachPdf(meta: UserPlanner, file: File): Promise<UserPlanner> {
-  if (meta.kind !== "import" || !meta.pdfKey) {
+  if (!meta.pdfKey) {
     throw new Error("That notebook doesn't use a PDF.");
   }
   if (file.size > MAX_IMPORT_BYTES) {
     throw new Error(`That PDF is ${(file.size / 1024 / 1024).toFixed(0)} MB — the limit is ${MAX_IMPORT_BYTES / 1024 / 1024} MB.`);
   }
-  const bytes = await file.arrayBuffer();
-  // pdf.js takes ownership of the buffer it parses, so keep a copy for storage.
-  const { doc, close } = await openPdf(bytes.slice(0));
+  // The File is immutable. Only materialise one buffer for the PDF worker.
+  const { doc, close } = await openPdf(await file.arrayBuffer());
   let pages: number;
   try {
     pages = doc.numPages;
@@ -546,12 +559,14 @@ export async function attachPdf(meta: UserPlanner, file: File): Promise<UserPlan
     await close().catch(() => {});
   }
   if (!pages) throw new Error("That PDF has no pages.");
-  if (pages !== meta.pages) {
+  const expected = meta.pdfPages ?? meta.pages;
+  if (pages !== expected) {
     throw new Error(
-      `“${meta.name}” has ${meta.pages} pages but that PDF has ${pages}. Pick the same file you imported, so your handwriting lines up.`,
+      `“${meta.name}” has ${expected} pages but that PDF has ${pages}. Pick the same file you imported, so your handwriting lines up.`,
     );
   }
-  await putFile(meta.pdfKey, new Blob([bytes], { type: "application/pdf" }));
+  await idbDelete(FILE_STORE, "cover-" + meta.pdfKey);
+  await putFile(meta.pdfKey, file.slice(0, file.size, "application/pdf"));
   // The record itself is unchanged, so nothing is pushed: the file is what this
   // device was missing, and the file never leaves it.
   return meta;
@@ -697,6 +712,7 @@ export const imageBaseId = (p: PlannerInfo) => (p as UserPlanner).sourceId ?? p.
 export class PdfRenderer {
   private docPromise: Promise<{ doc: any; close: () => Promise<void> }> | null = null;
   private cache = new Map<number, string>();
+  private pending = new Map<number, Promise<string>>();
   private order: number[] = [];
   private readonly limit = 12;
   private destroyed = false;
@@ -715,8 +731,25 @@ export class PdfRenderer {
   async page(n: number): Promise<string> {
     const hit = this.cache.get(n);
     if (hit) return hit;
+    // Page index sync and a quick flip can request the same render twice.
+    const running = this.pending.get(n);
+    if (running) return running;
+    const job = this.render(n).finally(() => this.pending.delete(n));
+    this.pending.set(n, job);
+    return job;
+  }
+
+  private async render(n: number): Promise<string> {
+    const coverKey = n === 1 && this.targetWidth === 480 ? "cover-" + this.pdfKey : null;
+    if (coverKey) {
+      const thumbnail = await getFile(coverKey);
+      if (this.destroyed) return "";
+      if (thumbnail) return this.remember(n, thumbnail);
+    }
     const { doc } = await this.doc();
+    if (this.destroyed) return "";
     const page = await doc.getPage(n);
+    if (this.destroyed) return "";
     const base = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({ scale: Math.min(4, this.targetWidth / base.width) });
     const canvas = document.createElement("canvas");
@@ -726,7 +759,13 @@ export class PdfRenderer {
     await page.render({ canvasContext: ctx, viewport }).promise;
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.9));
     if (this.destroyed) return "";
-    const url = URL.createObjectURL(blob ?? new Blob());
+    if (!blob) throw new Error("Couldn't render this page.");
+    if (coverKey) void putFile(coverKey, blob).catch(() => {});
+    return this.remember(n, blob);
+  }
+
+  private remember(n: number, blob: Blob) {
+    const url = URL.createObjectURL(blob);
     this.cache.set(n, url);
     this.order.push(n);
     while (this.order.length > this.limit) {

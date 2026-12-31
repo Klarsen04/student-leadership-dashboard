@@ -1,6 +1,56 @@
 {
   "planners": [
     {
+      "id": "lavender-days-2027",
+      "name": "2027 Lavender Days",
+      "description": "Jump from the year to a month, week or day. Plan your priorities and daily schedule.",
+      "category": "Leadora Collection",
+      "pages": 431,
+      "aspect": 0.7692308,
+      "template": "lavender-days-2027",
+      "credit": "Leadora"
+    },
+    {
+      "id": "lecture-notebook",
+      "name": "Lecture Notes",
+      "description": "Twelve course sections for class notes, readings, assignments and exam prep.",
+      "category": "Leadora Collection",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "lecture-notebook",
+      "credit": "Leadora"
+    },
+    {
+      "id": "ra-notebook",
+      "name": "RA Duty Book",
+      "description": "Plan rounds, programs, check-ins and follow-ups for twelve shifts.",
+      "category": "Leadora Collection",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "ra-notebook",
+      "credit": "Leadora"
+    },
+    {
+      "id": "kitchen-notebook",
+      "name": "In My Kitchen",
+      "description": "Twelve weeks of menus, grocery lists, recipes and leftovers.",
+      "category": "Leadora Collection",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "kitchen-notebook",
+      "credit": "Leadora"
+    },
+    {
+      "id": "travel-notebook",
+      "name": "Travel Journal",
+      "description": "Plan twelve trips with itineraries, savings, packing lists and memories.",
+      "category": "Leadora Collection",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "travel-notebook",
+      "credit": "Leadora"
+    },
+    {
       "id": "collanote-2026",
       "name": "2026 New Year Planner",
       "description": "Floral CollaNote planner — monthly, weekly & daily pages with habit, mood and budget trackers.",
