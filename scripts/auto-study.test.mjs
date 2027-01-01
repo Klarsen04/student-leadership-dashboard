@@ -220,3 +220,24 @@ test("release respects the daily limit, deadline buffer, calendar and seven-day 
   );
   assert.deepEqual(release([paper], [], prefs, new Date("2027-01-05T18:45Z")), []);
 });
+
+test("a week-away exam keeps its practice and review dates when recall moves to free hour", () => {
+  const quiz = { ...exam, date: "2027-01-12" };
+  const original = run([quiz]).added;
+  assert.equal(original.length, 3);
+  const moved = release([quiz], original);
+  assert.deepEqual(
+    moved.map((x) => [x.date, x.studyRef]),
+    [[opening, "b/0"]]
+  );
+  assert.deepEqual(release([quiz], [...moved, ...original.slice(1)]), []);
+  const started = new Date(moved[0].startISO);
+  const hold = {
+    id: "hold",
+    kind: "Event",
+    startISO: moved[0].startISO,
+    endISO: moved[0].endISO,
+  };
+  const before = [quiz, ...moved.map((x) => ({ ...x, id: "session" }))];
+  assert.equal(studyTargets(before, [...before, hold], +started).size, 0);
+});
