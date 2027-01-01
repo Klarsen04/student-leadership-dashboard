@@ -16,21 +16,9 @@ export function validTargets(q) {
 export const shiftType = (long) => (long ? "Weekend" : "Weekday");
 
 const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-const time = (d) =>
-  String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 const work = (x) => x.kind === "Task" || x.kind === "Assignment";
 
-// Reserve elapsed hours across the spring clock change. Leave 15 minutes
-// after the final round to get back and settle in.
-export function sleepWindow(date, long, rounds, bedtime) {
-  const bed = mins(bedtime || "23:30");
-  const start = new Date(date + "T00:00");
-  const afterRounds = (long ? 1440 : 1380) + rounds + 15;
-  // Midnight rounds always have at least a half hour before sleep.
-  start.setMinutes(Math.max(bed < 720 ? bed + 1440 : bed, afterRounds, long ? 1470 : 0));
-  const wake = new Date(+start + 8 * 3600000);
-  return { start, wake, from: time(start), to: time(wake) };
-}
+export { sleepWindow } from "./semester.js";
 
 // Respect existing travel events. Also check current shuttle preferences
 // when a timetable changed or a saved class has no generated trip.
@@ -69,7 +57,7 @@ function campusTrips(items, p) {
 function evaluate(date, items, p, bedtime, now) {
   const next = later(date, 1);
   const long = longDuty(date, p.off);
-  const result = checkDuty(date, long, items, now);
+  const result = checkDuty(date, long, items, now, p.rounds, bedtime);
   const shift = items.find((x) => x.date === date && isShift(x) && !x.done);
   if (shift)
     return {
@@ -79,7 +67,6 @@ function evaluate(date, items, p, bedtime, now) {
         shift.end === "17:00" && shift.until === next ? true : shift.end === "09:00" ? false : long,
     };
   if (result.reason) return { ...result, booked: false };
-  const sleep = sleepWindow(date, long, p.rounds, bedtime);
   let pressure = 0;
   for (const x of items) {
     if (x.done || x.date > next || (x.until || x.date) < date) continue;
@@ -91,13 +78,10 @@ function evaluate(date, items, p, bedtime, now) {
     )
       return { ...result, reason: "Tentative class" };
     if (work(x)) {
-      if (x.time && at >= sleep.start && at < sleep.wake)
-        return { ...result, reason: "Deadline during sleep" };
       pressure += isAssessment(x) ? 14 : x.priority === "High" || x.priority === "Urgent" ? 7 : 3;
-    } else if (at >= sleep.start && at < sleep.wake)
-      return { ...result, reason: "Early commitment during sleep" };
+    }
   }
-  return { ...result, sleep, pressure, score: result.score + pressure };
+  return { ...result, pressure, score: result.score + pressure };
 }
 
 // Keep the best path per monthly count and distance from the previous

@@ -560,7 +560,7 @@ export default function Home() {
     setToday(current());
     if (!modal) load();
   });
-  async function save(changes, msg = "", dismiss = true, file = null, releaseDate = "") {
+  async function save(changes, msg = "", dismiss = true, file = null, releaseDate = "", repair = []) {
     if (lock.current || !ready) {
       if (!ready) notify("Please wait until the planner has loaded.");
       return false;
@@ -585,6 +585,7 @@ export default function Home() {
         })
       );
       if (releaseDate) body.append("releaseDate", releaseDate);
+      for (const id of repair) body.append("repairStudy", id);
       if (file) body.append("file", file);
       const r = await fetch("/api/year?year=" + year, {
         method: "POST",
@@ -1755,6 +1756,9 @@ function EditorFields({
         link: str("link"),
         done: !!f.get("done"),
       };
+      if (x.studyRef && x.autoStudy &&
+          (start !== x.date || time !== x.time || end !== x.end || (until || start) !== (x.until || x.date)))
+        item.autoStudy = false;
       if (item.link && !checkLink(item.link))
         return warn("Use a link starting with https:// or http://.");
       const batch = series(item, repeat, str("stop"), days);

@@ -1,3 +1,4 @@
+import { calendarHours } from "@/lib/analyticsHours";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -53,7 +54,7 @@ export async function GET(req: NextRequest) {
           startTime: { lte: end },
           endTime: { gte: chart && chartStart < start ? chartStart : start },
         },
-        select: { category: true, startTime: true, endTime: true, actualMinutes: true },
+        select: { role: true, category: true, startTime: true, endTime: true, actualMinutes: true },
       }),
       prisma.task.findMany({
         where: {
@@ -71,7 +72,8 @@ export async function GET(req: NextRequest) {
     ]);
 
     const eventsByCalendar: Record<string, number> = Object.create(null);
-    const hoursByCalendar: Record<string, number> = Object.create(null);
+    const time = calendarHours(events, start, new Date(+end + 1), tz);
+    const { hoursByCalendar } = time;
     let totalEvents = 0,
       tasksCompleted = 0,
       tasksPending = 0,
@@ -85,9 +87,6 @@ export async function GET(req: NextRequest) {
       totalEvents++;
       const cal = event.category || "Personal";
       eventsByCalendar[cal] = (eventsByCalendar[cal] || 0) + 1;
-      const mins = event.actualMinutes ?? Math.floor((+event.endTime - +event.startTime) / 60000);
-      if (mins > 0 && mins <= 720)
-        hoursByCalendar[cal] = (hoursByCalendar[cal] || 0) + Math.round(mins / 6) / 10;
     }
     for (const task of tasks) {
       const done = task.status === "done";
@@ -116,7 +115,7 @@ export async function GET(req: NextRequest) {
     }
     return NextResponse.json({
       eventsByCalendar,
-      hoursByCalendar,
+      ...time,
       totalEvents,
       tasksCompleted,
       tasksPending,

@@ -26,6 +26,9 @@ interface DailyEntry {
 
 interface AnalyticsData {
   eventsByCalendar: Record<string, number>;
+  coverageHours: number;
+  activeRAHours: number;
+  coverageByDay: Record<string, number>;
   hoursByCalendar: Record<string, number>;
   totalEvents: number;
   tasksCompleted: number;
@@ -130,6 +133,21 @@ export default function AnalyticsPage() {
         </div>
 
         {failed && <p role="status">Showing the last saved overview. <button type="button" className="underline" onClick={refresh}>Retry</button></p>}
+        {(data.coverageHours > 0 || data.activeRAHours > 0) && (
+          <section className="rounded-2xl border border-violet-100 bg-white p-4 text-sm text-black/80">
+            <h2 className="font-semibold">RA duty this week</h2>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 my-2">
+              <strong>{data.coverageHours}h on call</strong>
+              <span>{data.activeRAHours}h in shorter RA events</span>
+            </div>
+            <p>Rounds and office hours within a shift count once in the time budget.</p>
+            {data.coverageHours > 0 && <details>
+              <summary className="cursor-pointer py-3">Coverage by day</summary>
+              {Object.entries(data.coverageByDay).map(([key, hours]) =>
+                <p key={key}>{format(new Date(key+"T12:00"),"EEE, MMM d")} · {hours}h</p>)}
+            </details>}
+          </section>
+        )}
         {/* Streaks & Key Metrics */}
         <Stagger className="grid grid-cols-2 md:grid-cols-4 gap-4" gap={0.08}>
           <StaggerItem>
@@ -194,8 +212,8 @@ export default function AnalyticsPage() {
 
                     return (
                       <div key={cal}>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-sm font-semibold text-black/80">{cal}</span>
+                        <div className="flex flex-wrap gap-1 items-center justify-between mb-1.5">
+                          <span className="text-sm font-semibold text-black/80 [overflow-wrap:anywhere]">{cal}</span>
                           <div className="flex items-center gap-2">
                             <span className={`text-xs font-bold ${isOver ? "text-rose-500" : "text-black/70"}`}>
                               {actual}h

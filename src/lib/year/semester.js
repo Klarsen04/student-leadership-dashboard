@@ -162,6 +162,74 @@ export function trips(meetings, p) {
     home: back == null ? "" : clock(back + p.ride),
   };
 }
+function commuteEvents(date, j) {
+  const result = [];
+  const travel = (time, end, title, tag) =>
+    result.push({
+      date,
+      time,
+      end,
+      title,
+      kind: "Event",
+      tag,
+      detail: "Semester commute · Confirm service before leaving.",
+    });
+  if (j.out) {
+    travel(j.wake, j.out, "Wake up and get ready", "Get ready");
+    travel(j.out, j.arrive, "Shuttle to campus", "Shuttle");
+  }
+  if (j.back) travel(j.back, j.home, "Shuttle home", "Shuttle");
+  return result;
+}
+
+// Only the free-hour-only commute changes. Preserve manual entries, edited
+// rides and trips on dates where another class still needs the shuttle.
+export function freeHourCommute(items, all, date, p, release, uid) {
+  if (
+    p.travel === false ||
+    !validateOptions(p) ||
+    all.some((x) => x.date === date && x.kind === "Class" && x.tag !== "Online")
+  )
+    return items;
+  const expected = commuteEvents(date, trips([{ time: "12:30", end: "14:00" }], p));
+  const managed = (x) =>
+    x.date === date &&
+    !x.source &&
+    x.kind === "Event" &&
+    expected.some(
+      (y) =>
+        y.title === x.title &&
+        y.detail === x.detail &&
+        y.tag === x.tag &&
+        y.time === x.time &&
+        y.end === x.end
+    );
+  if (release) return items.filter((x) => !managed(x));
+  const missing = expected.filter(
+    (y) =>
+      !all.some(
+        (x) => x.date === date && (x.title === y.title || (x.time === y.time && x.end === y.end))
+      )
+  );
+  return [...items, ...missing.map((x) => ({ ...x, id: uid() }))];
+}
+
+export function termDates(rows) {
+  const starts = rows.map((r) => r.from).sort();
+  const regular = rows
+    .filter((r) => meetingMode(r) === "scheduled")
+    .map((r) => r.from)
+    .sort()[0];
+  return {
+    first: starts[0],
+    regular: regular || starts[0],
+    end: rows
+      .map((r) => r.to)
+      .sort()
+      .at(-1),
+  };
+}
+
 const norm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 export function semesterPlan(rows, p, courses, items, uuid) {
   validateClasses(rows);
@@ -261,21 +329,7 @@ export function semesterPlan(rows, p, courses, items, uuid) {
     if (p.travel !== false && (!j.out || !j.back))
       warnings.push(date + " has no matching " + (!j.out ? "outbound" : "return") + " shuttle.");
     if (p.travel === false) continue;
-    const travel = (time, end, title, tag) =>
-      add({
-        date,
-        time,
-        end,
-        title,
-        kind: "Event",
-        tag,
-        detail: "Semester commute · Confirm service before leaving.",
-      });
-    if (j.out) {
-      travel(j.wake, j.out, "Wake up and get ready", "Get ready");
-      travel(j.out, j.arrive, "Shuttle to campus", "Shuttle");
-    }
-    if (j.back) travel(j.back, j.home, "Shuttle home", "Shuttle");
+    for (const event of commuteEvents(date, j)) add(event);
   }
   for (const x of added) {
     const clash = items
@@ -347,8 +401,22 @@ function pretty(time) {
 }
 const span = (x) => (x.time ? pretty(x.time) + (x.end ? " to " + pretty(x.end) : "") : "All day");
 
+const time = (d) =>
+  String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+// Reserve elapsed hours across the spring clock change. Leave 15 minutes
+// after the final round to get back and settle in.
+export function sleepWindow(date, long, rounds, bedtime) {
+  const bed = mins(bedtime || "23:30");
+  const start = new Date(date + "T00:00");
+  const afterRounds = (long ? 1440 : 1380) + rounds + 15;
+  // Midnight rounds always have at least a half hour before sleep.
+  start.setMinutes(Math.max(bed < 720 ? bed + 1440 : bed, afterRounds, long ? 1470 : 0));
+  const wake = new Date(+start + 8 * 3600000);
+  return { start, wake, from: time(start), to: time(wake) };
+}
+
 // One check for both the ranked preview and the final, possibly overridden shift.
-export function checkDuty(date, long, items, now = new Date()) {
+export function checkDuty(date, long, items, now = new Date(), rounds = 15, bedtime = "23:30") {
   const next = later(date, 1),
     begin = date + "T17:00",
     stop = next + (long ? "T17:00" : "T09:00");
@@ -375,6 +443,8 @@ export function checkDuty(date, long, items, now = new Date()) {
     };
   if (result.assessment) return { ...result, reason: result.assessment };
   if (+new Date(begin) <= +now) return { ...result, reason: "Start time has passed" };
+  const sleep = sleepWindow(date, long, rounds, bedtime);
+  result.sleep = sleep;
   const atStart = active.filter(
     (x) =>
       x.kind === "Class" &&
@@ -437,14 +507,21 @@ export function checkDuty(date, long, items, now = new Date()) {
   }
   if (items.some((x) => !x.done && isShift(x) && [later(date, -1), next].includes(x.date)))
     result.reason ||= "Duty on the previous or next day";
+  for (const x of active) {
+    const task = ["Task", "Assignment"].includes(x.kind);
+    if (task && !x.time) continue;
+    const at = new Date(x.date + "T" + (x.time || "00:00"));
+    if (at >= sleep.start && at < sleep.wake)
+      result.reason ||= task ? "Deadline during sleep" : "Early commitment during sleep";
+  }
   if (morning) result.score++;
   return result;
 }
 
-export function rankDuties(start, items, off, now = new Date()) {
+export function rankDuties(start, items, off, now = new Date(), rounds = 15, bedtime = "23:30") {
   return Array.from({ length: 7 }, (_, i) => {
     const date = later(start, i);
-    return checkDuty(date, longDuty(date, off), items, now);
+    return checkDuty(date, longDuty(date, off), items, now, rounds, bedtime);
   }).sort(
     (a, b) =>
       Number(!!a.reason) - Number(!!b.reason) || a.score - b.score || a.date.localeCompare(b.date)

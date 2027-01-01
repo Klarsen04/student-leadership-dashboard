@@ -39,6 +39,46 @@ const duty = (x) =>
   x.until === later(x.date, 1) &&
   ["09:00", "17:00"].includes(x.end);
 
+// Check the visible study week against live calendar entries, including
+// recurring classes and bookings made before Calendar could replan.
+export function studyConflicts(saved, items, now, lightReview) {
+  const parents = new Map(
+    items.filter((x) => x.kind === "Assignment" && x.autoStudy && !x.done).map((x) => [x.id, x])
+  );
+  return saved.filter((block) => {
+    if (!block.autoStudy || !block.studyRef || !block.time || !block.end) return false;
+    const parent = parents.get(block.studyRef.split("/")[0]);
+    if (!parent || new Date(block.date + "T" + block.time) <= now) return false;
+    const a = minutes(block.time),
+      b = minutes(block.end);
+    return items.some((x) => {
+      if (x.id === block.id || x.date > block.date || (x.until || x.date) < block.date)
+        return false;
+      if (["Task", "Assignment"].includes(x.kind) && (x.done || !x.time)) return false;
+      if (
+        lightReview &&
+        exam(parent) &&
+        duty(x) &&
+        x.date === block.date &&
+        a >= 1210 &&
+        b <= 1310 &&
+        b - a <= 25
+      )
+        return false;
+      const start = x.date < block.date ? 0 : minutes(x.time || "00:00");
+      const end =
+        (x.until || x.date) > block.date
+          ? 1440
+          : x.end
+            ? minutes(x.end)
+            : x.time
+              ? start + 60
+              : 1440;
+      return a < end + 10 && b > start - 10;
+    });
+  });
+}
+
 const method = [
   "Recall key ideas without notes. Mark anything you can’t explain.",
   "Work through practice questions. Review each missed step.",

@@ -49,7 +49,8 @@ export async function replanStudy(
   userId: string,
   doc: Planner,
   ids: Set<string>,
-  opening = ""
+  opening = "",
+  fillOnly = false
 ) {
   const data = doc.data;
   const added: StoredItem[] = [];
@@ -71,7 +72,7 @@ export async function replanStudy(
   const owned = data.items.filter(
     (x) => x.kind === "Event" && x.autoStudy && x.studyRef && ids.has(x.studyRef.split("/")[0])
   );
-  if (!opening && owned.length) {
+  if (!opening && !fillOnly && owned.length) {
     const live = await tx.event.findMany({
       where: { userId, id: { in: owned.map((x) => x.id) } },
       select: { id: true, startTime: true },

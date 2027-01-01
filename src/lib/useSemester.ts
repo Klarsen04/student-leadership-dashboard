@@ -2,6 +2,7 @@
 
 import { useSyncedSetting, type SettingSpec } from "@/lib/synced-setting";
 
+import { semesterSettings, termDates } from "./year/semester";
 import { semesterInfo, type SemesterConfig } from "./semester";
 const STORAGE_KEY = "leadership-os-semester";
 function getDefaultSemester(): SemesterConfig {
@@ -42,7 +43,39 @@ const SEMESTER: SettingSpec<SemesterConfig> = {
 };
 
 export function useSemester() {
-  const { value: config, setValue: updateSemester } = useSyncedSetting(SEMESTER);
+  const {
+    value: saved,
+    setValue: updateSemester,
+    hydrated: semesterReady,
+  } = useSyncedSetting(SEMESTER);
 
-  return { config, updateSemester, getInfo: () => semesterInfo(config) };
+  // Existing imports can predate the dashboard setting. Explicit dates win.
+  const { value: schedule } = useSyncedSetting(semesterSettings);
+  const rows = (
+    schedule as { meetings?: { from: string; to: string; term: string; days: number[] }[] }
+  ).meetings;
+  let config = saved;
+  if (
+    saved === SEMESTER.fallback &&
+    Array.isArray(rows) &&
+    rows.length &&
+    rows.every((x) => x && Array.isArray(x.days) && x.from && x.to && x.term === rows[0].term)
+  ) {
+    const { regular, end } = termDates(rows);
+    if (regular && end && regular <= end && end >= SEMESTER.fallback.startDate)
+      config = {
+        ...saved,
+        name: rows[0].term || saved.name,
+        startDate: regular,
+        endDate: end,
+        examStart: "",
+      };
+  }
+  return {
+    config,
+    updateSemester,
+    semesterReady,
+    defaultSemester: saved === SEMESTER.fallback,
+    getInfo: () => semesterInfo(config),
+  };
 }

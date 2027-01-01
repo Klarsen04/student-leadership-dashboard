@@ -1,5 +1,6 @@
 "use client";
 
+import { studyNotice } from "./studyNotice";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CLASSES, type ClassBlock, dayKey, validDay, taskBlock, taskDay, taskHref, deadline, isOverdue } from "@/lib/schedule";
@@ -47,6 +48,7 @@ import { GlowCard } from "@/components/ui/glow-card";
 import { AuroraGlow } from "@/components/ui/aurora-glow";
 import { UnscheduledPanel } from "@/components/ui/unscheduled-panel";
 import { KeyboardShortcuts } from "@/components/ui/keyboard-shortcuts";
+import { calendarMetrics, classGaps } from "@/lib/calendarMetrics";
 import { WeekStats } from "@/components/ui/week-stats";
 import { FocusSuggestion } from "@/components/ui/focus-suggestion";
 import { CommandPalette } from "@/components/ui/command-palette";
@@ -72,35 +74,6 @@ const ScheduleHeatmap = lazy(() => import("@/components/ui/schedule-heatmap").th
 const EventForm = lazy(() => import("./Editors").then(m => ({ default: m.EventForm })));
 const ClassForm = lazy(() => import("./Editors").then(m => ({ default: m.ClassForm })));
 const EditCalendarDialog = lazy(() => import("./Editors").then(m => ({ default: m.EditCalendarDialog })));
-
-function getMinutesFromTime(time: string): number {
-  const [h, m] = time.split(":").map(Number);
-  return h * 60 + m;
-}
-
-
-
-function findGaps(classes: ClassBlock[], day: Date): { start: number; end: number }[] {
-  const dow = day.getDay();
-  const CLASS_DAY_MAP: Record<string, number[]> = {
-    MWF: [1, 3, 5], TuTh: [2, 4], MW: [1, 3], TuThF: [2, 4, 5],
-    Mon: [1], Tue: [2], Wed: [3], Thu: [4], Fri: [5], Sat: [6], Sun: [0],
-  };
-  const dayClasses = classes
-    .filter(cls => cls.days.some(d => (CLASS_DAY_MAP[d] || []).includes(dow)))
-    .map(cls => ({ start: getMinutesFromTime(cls.startTime), end: getMinutesFromTime(cls.endTime) }))
-    .sort((a, b) => a.start - b.start);
-
-  const gaps: { start: number; end: number }[] = [];
-  for (let i = 0; i < dayClasses.length - 1; i++) {
-    const gapStart = dayClasses[i].end;
-    const gapEnd = dayClasses[i + 1].start;
-    if (gapEnd - gapStart >= 30) {
-      gaps.push({ start: gapStart, end: gapEnd });
-    }
-  }
-  return gaps;
-}
 
 /* ---------- Seasonal SVG Illustrations ---------- */
 function SeasonalIcon({ month, size = 32 }: { month: number; size?: number }) {
@@ -300,6 +273,7 @@ export default function CalendarPage() {
         }),
       });
       if (!res.ok) throw new Error();
+      studyNotice(res);
       toast.success("Event rescheduled");
       scheduleChanged();
     } catch {
@@ -308,31 +282,6 @@ export default function CalendarPage() {
   };
 
   const totalCredits = useMemo(() => classes.reduce((sum, c) => sum + c.creditHours, 0), [classes]);
-  const weeklyHours = useMemo(() => {
-    const CLASS_DAY_MAP: Record<string, number[]> = {
-      MWF: [1, 3, 5], TuTh: [2, 4], MW: [1, 3], TuThF: [2, 4, 5],
-      Mon: [1], Tue: [2], Wed: [3], Thu: [4], Fri: [5], Sat: [6], Sun: [0],
-    };
-    return classes.reduce((sum, cls) => {
-      const meetingsPerWeek = cls.days.flatMap(d => CLASS_DAY_MAP[d] || []).length;
-      const durationHrs = (getMinutesFromTime(cls.endTime) - getMinutesFromTime(cls.startTime)) / 60;
-      return sum + meetingsPerWeek * durationHrs;
-    }, 0);
-  }, [classes]);
-
-  const focusGaps = useMemo(() => {
-    if (compact) return [];
-    const weekStart2 = startOfWeek(currentDate, { weekStartsOn: 1 });
-    const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-    const allGaps: { start: number; end: number; day: string }[] = [];
-    for (let i = 0; i < 7; i++) {
-      const day = addDays(weekStart2, i);
-      const dayGaps = findGaps(classes, day);
-      dayGaps.forEach((g) => allGaps.push({ ...g, day: DAY_NAMES[i] }));
-    }
-    return allGaps;
-  }, [classes, currentDate, compact]);
-
   const [start,end] = useMemo(() => {
     const first = view==="month" ? startOfMonth(currentDate) : view==="day" ? startOfDay(currentDate) : startOfWeek(currentDate,{weekStartsOn:1});
     const after = view==="month" ? addMonths(first,1) : addDays(first, view==="day" ? 1 : view==="5day" ? 5 : 7);
@@ -525,6 +474,17 @@ export default function CalendarPage() {
     ...classesToEvents(filteredClasses, currentDate, view)
       .filter(e => new Date(e.startTime) >= start && new Date(e.startTime) < end),
   ], [filteredEvents, filteredClasses, currentDate, view, start, end]);
+  const metrics = useMemo(() => calendarMetrics(visibleRows,start,end), [visibleRows,start,end]);
+  const focusGaps = useMemo(() => {
+    if (compact || !["week", "5day"].includes(view)) return [];
+    const busy = [...events, ...classesToEvents(classes, currentDate, view)];
+    const gaps = [];
+    for(let d=start; d<end; d=addDays(d,1)){
+      const day = format(d, "EEEE");
+      gaps.push(...classGaps(busy,d).map(g => ({...g,day})));
+    }
+    return gaps;
+  }, [compact,view,events,classes,currentDate,start,end]);
   const saveExport = async (kind:"image"|"pdf"|"ical"|"share") => {
     try {
       if(loading || loadError) throw Error("Wait for the schedule to load.");
@@ -641,13 +601,7 @@ export default function CalendarPage() {
         </div>
 
         {/* Week Stats */}
-        {!focusMode && !compact && <WeekStats
-          totalClasses={classes.length}
-          totalEvents={filteredEvents.filter(e => !e.id.startsWith("task_")).length}
-          totalHours={weeklyHours}
-          busyPercentage={Math.min(100, Math.round((weeklyHours / 40) * 100))}
-          className="mt-3 flex-wrap"
-        />}
+        {!focusMode && !loading && !loadError && <WeekStats {...metrics} className="mt-3 flex-wrap" />}
 
         {/* Calendar & Tag Filters */}
         <div className="flex gap-2 flex-wrap items-center mt-3">
@@ -797,6 +751,7 @@ export default function CalendarPage() {
                       body:JSON.stringify({...ev,title:ev.title || "Untitled",category:selectedCalendar || "Personal",role:activeTag || ""}),
                     });
                     if(!res.ok) throw Error();
+                    studyNotice(res);
                     scheduleChanged();
                   } catch { toast.error("Failed to create event"); fetchEvents(); }
                 }}
@@ -811,6 +766,7 @@ export default function CalendarPage() {
                       body:JSON.stringify({id:ev.id,title:ev.title,startTime:ev.startTime,endTime:ev.endTime}),
                     });
                     if (!res.ok) throw Error();
+                    studyNotice(res);
                     scheduleChanged();
                   } catch { toast.error("Failed to update schedule"); fetchEvents(); }
                 }}
@@ -901,7 +857,7 @@ export default function CalendarPage() {
                   </span>
                   <span className="text-[10px] text-[#c98a00]">•</span>
                   <span className="text-[11px] text-[#8a6300]">
-                    <NumberTicker value={parseFloat(weeklyHours.toFixed(1))} decimalPlaces={1} />h/wk
+                    <NumberTicker value={parseFloat(metrics.totalHours.toFixed(1))} decimalPlaces={1} />h in view
                   </span>
                 </div>
                 {classes.map((cls) => (

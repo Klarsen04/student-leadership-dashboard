@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { freeHourCommute } from "@/lib/year/semester";
 import { Clock } from "lucide-react";
 import { fmt, hm, uid } from "@/lib/year/planner";
 import { freeHourDates, isFreeHour, changeFreeHour } from "@/lib/year/freeHour";
 
-export default function FreeHours({ saved, setValue, items, today, busy, save, editing }) {
+export default function FreeHours({ all, saved, setValue, items, today, busy, save, editing }) {
   const [notice, say] = useState("");
   const [pending, setPending] = useState(false);
   const config = saved.freeHour;
@@ -17,6 +18,8 @@ export default function FreeHours({ saved, setValue, items, today, busy, save, e
     setPending(true);
     try {
       const next = changeFreeHour(items, config, date, patch, uid);
+      if (patch.skip !== undefined)
+        next.items = freeHourCommute(next.items, all, date, saved, patch.skip, uid);
       if (
         await save({ items: next.items }, "Free hour updated", false, null, patch.skip ? date : "")
       ) {
@@ -39,7 +42,8 @@ export default function FreeHours({ saved, setValue, items, today, busy, save, e
         <p>
           Check No event to use 12:30–2 PM for assignments due within seven days. This adds study
           time outside your usual hours on enabled days. Selected assignments follow automatic
-          scheduling. Uncheck to restore the event and reschedule automatic work.
+          scheduling. On days without campus classes, matching automatic rides and preparation also
+          follow this switch. Uncheck to restore the event and reschedule automatic work.
         </p>
         {editing && <p>Finish your schedule or travel edits before changing an event.</p>}
         {notice && <p role="status">{notice}</p>}

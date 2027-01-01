@@ -48,7 +48,7 @@ export function studyTargets(before, after, now = Date.now()) {
     const was = old.get(x.id);
     return (
       ["Class", "RA duty", "Event"].includes(x.kind) &&
-      !x.studyRef &&
+      (!x.studyRef || !x.autoStudy) &&
       x.startISO &&
       x.endISO &&
       (x.startISO !== was?.startISO || x.endISO !== was?.endISO)
