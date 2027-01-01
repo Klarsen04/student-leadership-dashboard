@@ -220,6 +220,7 @@ export default function CalendarPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [defaultEventTime, setDefaultEventTime] = useState<{ start: string; end: string } | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
+  const returnRow = useRef<string | null>(null);
   const [editingEvent, setEditingEvent] = useState(false);
   const { value: classes, setValue: saveClasses, hydrated: classesReady } = useSyncedSetting(CLASSES);
   const [showAddClass, setShowAddClass] = useState(false);
@@ -935,20 +936,37 @@ export default function CalendarPage() {
       </Dialog>
 
       {/* Event Detail Dialog */}
-      <Dialog open={!!selectedEvent} onOpenChange={(open) => { if (!open) { setSelectedEvent(null); setEditingEvent(false); } }}>
-        <DialogContent>
+      <Dialog open={!!selectedEvent} onOpenChange={(open) => {
+        if (open) return;
+        returnRow.current = agenda && selectedEvent?.id.startsWith("task_") ? selectedEvent.id : null;
+        setSelectedEvent(null);
+        setEditingEvent(false);
+      }}>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            const id = returnRow.current;
+            returnRow.current = null;
+            const row = id && document.getElementById("agenda-" + id);
+            if (!row) return;
+            event.preventDefault();
+            row.focus({ preventScroll: true });
+            row.scrollIntoView({ block: "nearest" });
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>{editingEvent ? "Edit Event" : selectedEvent?.title}</DialogTitle>
+            <DialogTitle className="[overflow-wrap:anywhere]">{editingEvent ? "Edit Event" : selectedEvent?.title}</DialogTitle>
             {editingEvent && <DialogDescription>Update event details</DialogDescription>}
           </DialogHeader>
           {selectedEvent && !editingEvent && (
             <div className="space-y-3">
               {selectedEvent.id.startsWith("task_") ? (
                 <div className="space-y-3">
-                  <p className="text-sm text-black/60">Task due {format(new Date(selectedEvent.startTime), "MMM d, yyyy")}</p>
-                  <div className="flex gap-3 items-center">
+                  <DialogDescription>
+                    Task due {format(new Date(selectedEvent.startTime), selectedEvent.allDay ? "MMM d, yyyy" : "MMM d, yyyy 'at' h:mm a")}
+                  </DialogDescription>
+                  <div className="flex flex-wrap gap-3 items-center">
                     <Button size="sm" onClick={()=>taskAction(selectedEvent.id.slice(5),true)}>Mark done</Button>
-                    <Link className="underline" href={taskHref(selectedEvent.id.slice(5),tasks.find(t=>t.id===selectedEvent.id.slice(5))?.dueDate)}>Edit in Tasks</Link>
+                    <Link className="inline-flex items-center min-h-11 underline" href={taskHref(selectedEvent.id.slice(5),tasks.find(t=>t.id===selectedEvent.id.slice(5))?.dueDate)}>Edit in Tasks</Link>
                   </div>
                 </div>
               ) : (

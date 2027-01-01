@@ -81,6 +81,7 @@ export function Agenda({ start, end, items, onOpen, onAdd }: Props) {
               return (
                 <button
                   key={item.id}
+                  id={task ? 'agenda-' + item.id : undefined}
                   onClick={() => onOpen(item)}
                   className="text-left flex w-full items-center gap-3 border-t border-black/10 py-3"
                 >

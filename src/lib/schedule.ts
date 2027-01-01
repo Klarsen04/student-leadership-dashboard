@@ -60,6 +60,18 @@ type DueTask = {
   description?: string | null;
   role?: string;
 };
+// Calendar displays only dated, unfinished tasks. Link to the same local
+// day and identifier as the agenda row, even for a late-night deadline.
+export function taskCalendarHref(task: Pick<DueTask, "id" | "dueDate" | "status">) {
+  if (!task.dueDate || task.status === "done") return null;
+  return (
+    "/calendar?view=day&date=" +
+    taskDay(task.dueDate) +
+    "&event=" +
+    encodeURIComponent("task_" + task.id)
+  );
+}
+
 export function taskBlock(t: DueTask): EngineEvent {
   const due = t.dueDate!;
   const allDay = dateOnly(due);
