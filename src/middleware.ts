@@ -26,7 +26,7 @@ function contentSecurityPolicy(nonce: string) {
     // silently disable 'unsafe-inline' per the CSP spec, so it's intentionally
     // dropped from style-src.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://*.canva.com",
     // pdf.js renders imported planner PDFs in a same-origin worker.
     "worker-src 'self' blob:",
     "font-src 'self'",

@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CanvaControls, FlyerLink, useCanva } from "./CanvaFlyers";
+import { designId, withFlyer } from "@/lib/year/canva";
 import Image from "next/image";
 import {
   isCanvaFlyer,
@@ -27,7 +29,11 @@ function Flyer({ url, title }) {
   ) : null;
 }
 
-function PlanCard({ plan, data, items, locked, today, save, edit }) {
+function PlanCard({ plan, data, items, locked, today, save, edit, canva, link }) {
+  const [failed, setFailed] = useState(null);
+  const id = designId(plan.flyer);
+  const thumbnail = id && Object.hasOwn(canva.images || {}, id) && canva.images[id];
+  const live = thumbnail && canva.images !== failed ? thumbnail : null;
   const title = planTitle(plan);
   const note = data.notes.find((n) => n.title === title);
   const matching = (item) => data.items.filter((row) =>
@@ -91,17 +97,23 @@ function PlanCard({ plan, data, items, locked, today, save, edit }) {
             {fmt(program.date)} · {hm(program.time)} – {hm(program.end)}
           </small>
         )}
-        {plan.image && (
+        {(live || plan.image) && (
           <Image
             unoptimized
             width={plan.type === "Board" ? 1450 : 393}
             height={plan.type === "Board" ? 720 : 509}
-            src={"data:image/jpeg;base64," + plan.image}
+            src={live || "data:image/jpeg;base64," + plan.image}
+            referrerPolicy="no-referrer"
+            onError={live ? () => setFailed(canva.images) : undefined}
             alt={plan.title + (plan.type === "Board" ? " board and door" : " flyer")}
           />
         )}
+        {link && plan.type === "Program" && canva.status === "connected" && (
+          <small>{live ? "Canva preview" : id ? "Canva preview unavailable · Check access or change link" : "Link a Canva design for automatic previews"}</small>
+        )}
       </summary>
       <Flyer url={plan.flyer} title={plan.title} />
+      {link && plan.type === "Program" && <FlyerLink {...{ plan, locked, link }} />}
       <p style={{ whiteSpace: "pre-line" }}>{plan.detail}</p>
       <div className="actions">
         {note ? (
@@ -185,7 +197,23 @@ export default function RAPlans({ owner, data, busy, ...props }) {
   const panel = useRef(null);
   const request = useRef(0);
   const preview = pending || account?.gallery || local;
-  const locked = !!progress || busy;
+  const [open, setOpen] = useState(false);
+  const active = open && !pending && account?.gallery;
+  const hasPrograms = active && active.plans.some((p) => p.type === "Program");
+  const canva = useCanva(owner, hasPrograms && active);
+  const locked = !!progress || busy || canva.working;
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("canva")) return;
+    if (url.searchParams.get("canva") !== "connected") {
+      setError("Canva was not connected. Try again with the account that owns your flyers.");
+    }
+    url.searchParams.delete("canva");
+    window.history.replaceState(window.history.state, "", url);
+    panel.current.open = true;
+    panel.current.scrollIntoView({ block: "start" });
+  }, []);
   const saved = data.notes.filter((n) => /^RA (Program|Board) · /.test(n.title));
 
   async function refresh() {
@@ -207,7 +235,9 @@ export default function RAPlans({ owner, data, busy, ...props }) {
   useScheduleRefresh(refresh);
 
   async function openPanel(event) {
-    if (event.target !== panel.current || !panel.current.open || !owner) return;
+    if (event.target !== panel.current) return;
+    setOpen(panel.current.open);
+    if (!panel.current.open || !owner) return;
     void refresh();
     if (local) return;
     try {
@@ -248,6 +278,25 @@ export default function RAPlans({ owner, data, busy, ...props }) {
       setPending(null);
     } catch (e) {
       setError(e.message);
+    } finally {
+      setProgress("");
+    }
+  }
+
+  async function link(plan, url) {
+    if (locked || !active || syncError) return false;
+    ++request.current;
+    setError("");
+    setProgress("Saving flyer link…");
+    try {
+      const file = await withFlyer(active.file, active.plans.indexOf(plan), url);
+      const next = await previewFile(file);
+      const revision = await saveGallery(owner, account.revision, file);
+      setAccount({ revision, gallery: { ...next, id: active.id } });
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
     } finally {
       setProgress("");
     }
@@ -394,6 +443,9 @@ export default function RAPlans({ owner, data, busy, ...props }) {
           </div>
         </details>
       )}
+      {hasPrograms && (
+        <CanvaControls {...{ canva, locked }} />
+      )}
       {preview &&
         ["Program", "Board"].map((type) => {
           const group = preview.plans.filter((plan) => plan.type === type);
@@ -405,7 +457,8 @@ export default function RAPlans({ owner, data, busy, ...props }) {
                 </h3>
                 <div className="raPlanGrid">
                   {group.map((plan, index) => (
-                    <PlanCard key={index + plan.title} {...{ plan, data, locked, ...props }} />
+                    <PlanCard key={index + plan.title} {...{ plan, data, locked, canva, ...props }}
+                      link={active && !syncError ? link : null} />
                   ))}
                 </div>
               </section>

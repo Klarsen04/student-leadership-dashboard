@@ -8,7 +8,20 @@ Open **Year → RA duties → Boards & programs**. Choose **Upload gallery** and
 - **Save proposal to Notes** saves the title, description and optional Canva link. To schedule a program or reminder, check its date and choose **Add checked dates**. Nothing is scheduled just by uploading a gallery.
 - Program events keep the Canva link. Tasks and calendar file exports omit the flyer field. For a previous import without a link, attach the flyer to the saved note or a single matching program. This preserves your text and dates. Open the note or RA entry to change or clear its flyer link.
 
-The whole file, including its embedded previews, is saved privately in the signed-in account, separately from regular planner data. The gallery shows the preview from the file. Open Canva to see later design changes. Use a new gallery file to refresh the preview. Uploading a replacement does not update existing notes or change previously saved dates.
+The whole file, including its embedded previews, is saved privately in the signed-in account, separately from regular planner data. The gallery keeps the imported image as a fallback. Linked programs can also show the current Canva thumbnail. Uploading a replacement does not update existing notes or change previously saved dates.
+
+## Automatic Canva previews
+
+1. Open your saved account gallery and choose **Connect Canva**. Sign in to the Canva account that can open the flyers and approve read-only access. The connection follows your Leadora account across devices.
+2. Full Canva design links already in the gallery work automatically. For a missing or shortened link, open the flyer in Canva, copy the browser address containing `/design/`, expand the matching program in Leadora and choose **Link Canva flyer** or **Change Canva link**. Paste the address and choose **Save link** once. This updates the account gallery, leaving existing notes, events and separate device copies alone.
+3. Edit that same design in Canva. Leadora checks when the gallery opens, when you return to the tab and every minute while visible. Canva may take time to regenerate the thumbnail. No JSON reimport is needed. Changes to a flyer’s text do not reschedule an event.
+4. If the image is unavailable, check the linked design, use **Reconnect Canva** if prompted or disconnect and connect the account that owns the flyer. Disconnecting removes the connection across devices. The imported images, links and original Canva designs stay intact.
+
+### One-time deployment setup
+
+- In the [Canva Developer Portal](https://www.canva.com/developers/), configure a **Canva for your platform** app using user authorization. Enable only `design:meta:read`. Register the exact redirect URL for your deployment, for example `https://leadora.dpdns.org/api/year/canva`. Use the same origin as `NEXTAUTH_URL`. Check [Canva app types and availability](https://www.canva.dev/docs/apps/quickstart/) before distributing the app.
+- Set `CANVA_CLIENT_ID` and `CANVA_CLIENT_SECRET` in the hosting provider’s server environment and redeploy. Keep the existing `NEXTAUTH_SECRET` stable. Do not put credentials in the gallery, public environment variables or source control. Without configuration, saved images and links still work.
+- The [OAuth flow](https://www.canva.dev/docs/connect/authentication/) uses PKCE and an account-bound, short-lived encrypted cookie. The server stores encrypted credentials in a separate UserData scope. The [Get design API](https://www.canva.dev/docs/connect/api-reference/designs/get-design/) returns temporary thumbnail URLs. These go to the signed-in browser for display and are never written into the gallery. No public sharing, webhooks or database migration are required.
 
 ## Flyer links
 
