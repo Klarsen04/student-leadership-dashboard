@@ -97,3 +97,33 @@ test("never show an incomplete gallery as saved", async (t) => {
   );
   await assert.rejects(accountGallery("owner"), /Incomplete/);
 });
+
+test("a full 6 MiB gallery preserves all seven boards and five flyers across three parts", async (t) => {
+  const plans = Array.from({ length: 12 }, (_, i) => ({
+    ...(i < 7 ? board : program),
+    title: "Design " + i,
+    preview: "YWJj".repeat(125000),
+  }));
+  const content = JSON.stringify({ format: "leadora-ra-v1", plans }).padEnd(planLimit, " ");
+  const file = new File([content], "full.json");
+  const parts = [];
+  const meta = { name: file.name, revision: "saved", size: planLimit, parts: 3 };
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    const query = new URL(path, "http://localhost").searchParams;
+    if (options.method === "PUT") {
+      assert.equal(query.get("parts"), "3");
+      assert.equal(query.get("part"), String(parts.length));
+      assert.equal(query.get("upload"), parts.length ? "pending" : "");
+      assert.equal(options.body.size, partSize);
+      parts.push(options.body);
+      return Response.json(parts.length === 3 ? meta : { upload: "pending" });
+    }
+    if (!query.has("part")) return Response.json(meta);
+    return new Response(parts[Number(query.get("part"))]);
+  });
+  assert.equal(file.size, planLimit);
+  assert.equal(await saveGallery("owner", "old", file), "saved");
+  const { gallery } = await accountGallery("owner", "old");
+  assert.equal(gallery.plans.length, 12);
+  assert.ok((await gallery.file.text()) === content);
+});
