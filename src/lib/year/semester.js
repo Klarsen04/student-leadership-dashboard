@@ -108,6 +108,7 @@ export function validateClasses(rows) {
       !["scheduled", "tentative", "self-paced", "tba"].includes(meetingMode(x)) ||
       (meetingMode(x) === "scheduled" && !x.days.length) ||
       (["tba", "self-paced"].includes(meetingMode(x)) && x.days.length > 0) ||
+      (x.tentativeReturn != null && x.tentativeReturn !== "" && !validTime(x.tentativeReturn)) ||
       (x.morning !== undefined && typeof x.morning !== "boolean") ||
       ((meetingMode(x) === "scheduled" || (meetingMode(x) === "tentative" && (x.time || x.end))) &&
         (!x.days.length || !validTime(x.time) || !validTime(x.end) || x.time >= x.end))
@@ -322,7 +323,7 @@ export function dutyEvents(date, long, minutes, uuid) {
     })),
   ];
 }
-const isShift = (x) =>
+export const isShift = (x) =>
   (x.kind === "RA duty" && (!x.tag || ["RA", "Duty shift"].includes(x.tag))) ||
   (x.kind === "Event" &&
     x.time === "17:00" &&

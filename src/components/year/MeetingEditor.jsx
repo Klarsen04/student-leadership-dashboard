@@ -9,8 +9,9 @@ const types = {
   "self-paced": "Self-paced online",
 };
 
-export default function MeetingEditor({ row: x, update, skip }) {
+export default function MeetingEditor({ row: x, update, skip, inbound }) {
   const mode = meetingMode(x);
+  const rides = inbound.split(/[\s,]+/).filter((t) => t > x.time && t < x.end);
   const timed = mode === "scheduled" || mode === "tentative";
   const bad =
     timed &&
@@ -20,6 +21,7 @@ export default function MeetingEditor({ row: x, update, skip }) {
     const untimed = ["self-paced", "tba"].includes(m);
     update({
       mode: m,
+      tentativeReturn: "",
       remote: m === "self-paced" || (mode !== "self-paced" && x.remote),
       ...(untimed ? { time: "", end: "", days: [], morning: false } : {}),
     });
@@ -40,6 +42,7 @@ export default function MeetingEditor({ row: x, update, skip }) {
                 ? " · Morning, time TBA"
                 : " · Set time")}
           {timed && (x.remote ? " · Online" : " · Campus")}
+          {x.tentativeReturn && " · Tentative shuttle " + hm(x.tentativeReturn)}
         </small>
         <span>Edit</span>
       </summary>
@@ -60,7 +63,9 @@ export default function MeetingEditor({ row: x, update, skip }) {
               Location
               <select
                 value={x.remote ? "online" : "campus"}
-                onChange={(e) => update({ remote: e.target.value === "online" })}
+                onChange={(e) =>
+                  update({ remote: e.target.value === "online", tentativeReturn: "" })
+                }
               >
                 <option value="campus">On campus</option>
                 <option value="online">Live online</option>
@@ -98,11 +103,34 @@ export default function MeetingEditor({ row: x, update, skip }) {
                   <input
                     type="time"
                     value={x[key] || ""}
-                    onChange={(e) => update({ [key]: e.target.value })}
+                    onChange={(e) => update({ [key]: e.target.value, tentativeReturn: "" })}
                   />
                 </label>
               ))}
             </div>
+            {mode === "scheduled" && !x.remote && (rides.length > 0 || x.tentativeReturn) && (
+              <label>
+                Tentative shuttle if released early
+                <select
+                  value={x.tentativeReturn || ""}
+                  onChange={(e) => update({ tentativeReturn: e.target.value })}
+                >
+                  <option value="">No early ride</option>
+                  {x.tentativeReturn && !rides.includes(x.tentativeReturn) && (
+                    <option value={x.tentativeReturn}>Unavailable · {hm(x.tentativeReturn)}</option>
+                  )}
+                  {rides.map((t) => (
+                    <option key={t} value={t}>
+                      {hm(t)}
+                    </option>
+                  ))}
+                </select>
+                <small>
+                  Only used to flag possible duty nights. Calendar keeps the official class time and
+                  regular ride.
+                </small>
+              </label>
+            )}
             {mode === "tentative" && (
               <>
                 {!x.time && !x.end && (
