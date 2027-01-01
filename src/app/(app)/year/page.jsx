@@ -1000,7 +1000,7 @@ export default function Home() {
             </select>
           )}
         </div>
-        {type === "RA duty" && <RAPlans {...{ data, busy, today, save, edit }} />}
+        {type === "RA duty" && <RAPlans {...{ data, items, busy, today, save, edit }} />}
         {type === "Task" && <PlannerSchedule day={date} filter={filter} onDay={pick} />}
         {type === "Assignment" && data.items.some((item) => item.notionId) && (
           <NotionImport {...{ items, data, busy, go, save }} editing={!!modal} background />

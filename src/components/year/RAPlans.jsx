@@ -5,7 +5,7 @@ import Image from "next/image";
 import { newDates, planLimit, planTitle, readPlans } from "@/lib/year/raPlans";
 import { fmt, hm, uid } from "@/lib/year/planner";
 
-export default function RAPlans({ data, busy, today, save, edit }) {
+export default function RAPlans({ data, items, busy, today, save, edit }) {
   const [plans, setPlans] = useState([]);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
@@ -52,7 +52,7 @@ export default function RAPlans({ data, busy, today, save, edit }) {
       {plans.map((plan, index) => {
         const title = planTitle(plan);
         const note = saved.find((n) => n.title === title);
-        const dates = newDates(plan.items, data.items);
+        const dates = newDates(plan.items, items);
         return (
           <details key={index}>
             <summary>{plan.alternate && "Option · "}{plan.type} · {plan.title}</summary>
@@ -86,9 +86,13 @@ export default function RAPlans({ data, busy, today, save, edit }) {
                   const form = event.currentTarget;
                   const selected = new FormData(form);
                   const additions = dates
-                    .filter((_, i) => selected.has("date-" + i))
+                    .filter((item) => selected.has(item.date + item.title))
                     .map((item) => ({ ...item, id: uid(), done: false }));
-                  if (!additions.length || locked) return;
+                  if (locked) return;
+                  if (!additions.length) {
+                    form.querySelector("input")?.focus();
+                    return;
+                  }
                   if (await save({ items: [...additions, ...data.items] }, "Selected dates added")) {
                     form.reset();
                   }
@@ -97,9 +101,9 @@ export default function RAPlans({ data, busy, today, save, edit }) {
                 <fieldset disabled={locked}>
                   <legend>Optional calendar entries · local time</legend>
                   {plan.items.length > dates.length && <p>Matching dates already in your planner are skipped.</p>}
-                  {dates.map((item, i) => (
+                  {dates.map((item) => (
                     <label key={item.date + item.title}>
-                      <input type="checkbox" name={"date-" + i} />
+                      <input type="checkbox" name={item.date + item.title} />
                       <span>
                         {fmt(item.date, { dateStyle: "medium" })} ·{" "}
                         {item.time ? "Program " + hm(item.time) + " to " + hm(item.end) : item.title}
