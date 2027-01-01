@@ -1356,3 +1356,33 @@ main:has(.yr) {
     & .notionTools .tabs button { padding: 7px 9px; font-size: 0.84rem; }
   }
 }
+
+.yr .raPlans {
+  margin: 1rem 0;
+  padding: 0.35rem 1rem 0.55rem;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: #faf7fe;
+  overflow-wrap: anywhere;
+}
+.yr .raPlans summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0.7rem 0;
+  font-weight: 600;
+  color: var(--purple);
+}
+.yr .raPlans details { border-top: 1px solid var(--rule); margin-top: 0.5rem; }
+.yr .raPlans img { width: min(100%, 800px); height: auto; }
+.yr .raPlans input[type="file"] { display: block; width: 100%; padding: 0.6rem 0; }
+.yr .raPlans button, .yr .raPlans p { margin: 0.5rem 0; max-width: 100%; }
+.yr .raPlans button { min-height: 44px; white-space: normal; }
+.yr .raPlans fieldset { margin: 0.6rem 0; padding: 0; border: none; min-inline-size: 0; }
+.yr .raPlans fieldset label {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.yr .raPlans input[type="checkbox"] { flex: none; width: 20px; height: 20px; }
