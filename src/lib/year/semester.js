@@ -1,3 +1,4 @@
+import { freeEvent, freeHourDates, isFreeHour } from "./freeHour.js";
 import { later } from "./study.js";
 
 // The shuttle is editable. Do not treat a previous term's departures as a
@@ -241,6 +242,16 @@ export function semesterPlan(rows, p, courses, items, uuid) {
       byDate.get(date).push({ ...meeting, remote: x.remote });
     }
   }
+  if (p.freeHour?.enabled) {
+    const series = uuid();
+    for (const date of freeHourDates(p)) {
+      if (p.freeHour.skip.includes(date)) continue;
+      const event = freeEvent(date, p.freeHour, series);
+      add(event);
+      if (!byDate.has(date)) byDate.set(date, []);
+      byDate.get(date).push(event);
+    }
+  }
   const journeys = [];
   for (const [date, meetings] of byDate) {
     const j = trips(meetings, p);
@@ -461,10 +472,11 @@ export function reviewSemester(rows, p, courses, items, uuid, today) {
       ["Campus", "Online"].includes(x.tag) &&
       belongs(x)
   );
+  if (p.freeHour) prior.push(...items.filter((x) => x.date >= today && isFreeHour(x)));
   const result = { ...base, replace: [], remove: [] };
   if (!prior.length) return result;
   const affected = new Set(
-    [...prior, ...base.items.filter((x) => x.kind === "Class")].map((x) => x.date)
+    [...prior, ...base.items.filter((x) => x.kind === "Class" || isFreeHour(x))].map((x) => x.date)
   );
   const otherCampus = new Set(
     items.filter((x) => x.kind === "Class" && x.tag === "Campus" && !belongs(x)).map((x) => x.date)
