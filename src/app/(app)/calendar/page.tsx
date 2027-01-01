@@ -55,6 +55,8 @@ import { FocusModeToggle } from "@/components/ui/focus-mode";
 import { motion, useReducedMotion } from "framer-motion";
 import { useIntroCalEntrance } from "@/components/home/intro-cal-entrance";
 
+type CompletedSummary = { count: number; dates: string[] };
+
 interface Task {
   id: string;
   title: string;
@@ -202,6 +204,7 @@ export default function CalendarPage() {
   useIntroCalEntrance(introRoot);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [completed, setCompleted] = useState<CompletedSummary>();
   const [loading, setLoading] = useState(true);
   const params = useSearchParams();
   const date = params.get("date");
@@ -346,9 +349,14 @@ export default function CalendarPage() {
       const params = new URLSearchParams({
         start: start.toISOString(), end: end.toISOString(), schedule: sidebar ? "full" : "compact",
       });
+      if (sidebar) params.set("sidebarDay", dayKey(new Date()));
       const res = await fetch("/api/calendar?" + params, {cache:"no-store", signal: controller.signal});
       if (!res.ok) throw Error();
-      const {events: calEvents, tasks: allTasks}: {events: CalendarEvent[]; tasks: Task[]} = await res.json();
+      const { events: calEvents, tasks: allTasks, completed: summary }: {
+        events: CalendarEvent[];
+        tasks: Task[];
+        completed?: CompletedSummary;
+      } = await res.json();
       if (seq !== stamp.current) return;
       const from = dayKey(start), to = dayKey(end);
       const due = allTasks.filter(t => {
@@ -357,6 +365,7 @@ export default function CalendarPage() {
         return day >= from && day < to;
       });
       setTasks(allTasks);
+      setCompleted(summary);
       setEvents([...calEvents, ...due.map(taskBlock)]);
       setLoadError(false);
     } catch {
@@ -470,15 +479,17 @@ export default function CalendarPage() {
       else if (isThisWeek(d, { weekStartsOn: 1 }) && d > now) thisWeek.push(t);
       else if (d > now) later.push(t);
     });
-    const done = tasks.filter((t) => t.status === "done").length;
-    const total = tasks.length;
+    // A previous server version returns the complete list without a summary.
+    const done = completed?.count ?? tasks.filter((t) => t.status === "done").length;
+    const total = tasks.length + (completed?.count ?? 0);
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-    return { overdue, today, tomorrow, thisWeek, later, pct, done };
-  }, [tasks, sidebar]);
+    return { overdue, today, tomorrow, thisWeek, later, pct, done, total };
+  }, [tasks, sidebar, completed]);
 
   const streak = useMemo(() => {
     if (!sidebar) return 0;
     const allDone = new Map<string, boolean>();
+    for (const due of completed?.dates ?? []) allDone.set(taskDay(due), true);
     for (const task of tasks) {
       if (!task.dueDate) continue;
       const day = taskDay(task.dueDate);
@@ -488,7 +499,7 @@ export default function CalendarPage() {
     const now = new Date();
     while (count < 30 && allDone.get(dayKey(addDays(now, -count - 1)))) count++;
     return count;
-  }, [tasks, sidebar]);
+  }, [tasks, sidebar, completed]);
 
   const addClass = (cls: ClassBlock) => {
     saveClasses([...classes, cls]);
@@ -843,7 +854,7 @@ export default function CalendarPage() {
               <div className="flex-1">
                 <h3 className="text-sm font-bold text-black">Tasks</h3>
                 <p className="text-[10px] text-black/40">
-                  {taskGroups.done}/{tasks.length} complete
+                  {taskGroups.done}/{taskGroups.total} complete
                 </p>
               </div>
               <motion.div

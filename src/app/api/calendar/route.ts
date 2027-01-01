@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { syncGoogleCalendar } from "@/lib/google-calendar";
+import { calendarSidebar } from "@/lib/calendarSummary";
+import { validDay } from "@/lib/schedule";
 import { createEventSchema } from "@/lib/validations";
 
 export async function GET(req: NextRequest) {
@@ -45,7 +47,7 @@ export async function GET(req: NextRequest) {
     const from = +new Date(start);
     const to = +new Date(end);
     if (!(from < to)) return NextResponse.json({ error: "Invalid range" }, { status: 400 });
-    const [events, tasks] = await Promise.all([
+    const [events, rows] = await Promise.all([
       prisma.event.findMany({
         where: { ...where, startTime: { lt: new Date(to) }, endTime: { gt: new Date(from) } },
         select: {
@@ -66,9 +68,14 @@ export async function GET(req: NextRequest) {
         orderBy: [{ dueDate: "asc" }, { id: "asc" }],
       }),
     ]);
+    // Opt in so older clients still receive their original full list.
+    const sidebarDay = searchParams.get("sidebarDay");
+    const result = schedule === "full" && validDay(sidebarDay)
+      ? calendarSidebar(rows, from, to, sidebarDay)
+      : { tasks: rows };
     const rank: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
-    tasks.sort((a, b) => (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9));
-    return NextResponse.json({ events, tasks });
+    result.tasks.sort((a, b) => (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9));
+    return NextResponse.json({ events, ...result });
   }
 
   const events = await prisma.event.findMany({
