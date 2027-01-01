@@ -1,6 +1,9 @@
 "use client";
 import "./year.css";
 import dynamic from "next/dynamic";
+const PlannerSchedule = dynamic(() =>
+  import("@/components/tasks/CalendarCards").then((m) => m.PlannerSchedule)
+);
 const CourseTimes = dynamic(() => import("@/components/year/CourseTimes"));
 const Semester = dynamic(() => import("@/components/year/Semester"));
 const Study = dynamic(() => import("@/components/year/Study"));
@@ -995,6 +998,7 @@ export default function Home() {
             </select>
           )}
         </div>
+        {type === "Task" && <PlannerSchedule day={date} filter={filter} onDay={pick} />}
         {type === "Assignment" && data.items.some((item) => item.notionId) && (
           <NotionImport {...{ items, data, busy, go, save }} editing={!!modal} background />
         )}
