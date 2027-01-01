@@ -13,7 +13,15 @@ import {
 import { isOverdue, taskInstant } from "@/lib/schedule";
 import { uid, hm, fmt } from "@/lib/year/planner";
 import { scheduleChanged } from "@/lib/useScheduleRefresh";
-import { csvTable, defaultMap, reviewNotion, applyNotion, statusChoices } from "@/lib/year/notion";
+import {
+  csvTable,
+  defaultMap,
+  reviewNotion,
+  applyNotion,
+  courseResolver,
+  courseRepairs,
+  statusChoices,
+} from "@/lib/year/notion";
 
 const titles = {
   title: "Assignment title",
@@ -173,6 +181,7 @@ export default function NotionImport({
   const [notice, setNotice] = useState("");
   const [view, setView] = useState("All");
   const [query, setQuery] = useState("");
+  const [destinations, setDestinations] = useState(new Map());
   const [course, setCourse] = useState("");
   const [sort, setSort] = useState("Due date");
   const [refreshed, setRefreshed] = useState("");
@@ -232,6 +241,7 @@ export default function NotionImport({
       }
       setRefreshed(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
       if (!automatic) {
+        setDestinations(new Map());
         setView("All");
         setCourse("");
         setQuery("");
@@ -333,7 +343,7 @@ export default function NotionImport({
     if (!live || busy || editing || !table || applied.current === table) return;
     applied.current = table;
     if (!sync.length) return;
-    save(applyNotion(data, sync, uid), "", false).then((ok) => {
+    save(applyNotion(data, sync, uid, new Map()), "", false).then((ok) => {
       if (!ok) warn("Couldn’t sync the linked assignments. Refresh to retry.");
       else
         setNotice(
@@ -367,9 +377,51 @@ export default function NotionImport({
   const picked = available.filter((r) => (selected ? selected.has(key(r)) : !r.before));
   const chosen = new Set(picked.map(key));
 
+  const resolve = useMemo(
+    () => courseResolver(data.courses, data.items),
+    [data.courses, data.items]
+  );
+  const destination = (s) => {
+    const id = destinations.get(s);
+    if (
+      id === "unfiled" ||
+      (id === "create" && !resolve(s)) ||
+      data.courses.some((c) => c.id === id)
+    )
+      return id;
+    return resolve(s)?.id || "";
+  };
+  const needed = new Set(
+    picked
+      .filter((r) => r.subject && !r.entry.course && !destination(r.subject))
+      .map((r) => r.subject)
+  );
+  async function repair(subject, id) {
+    if (busy || !data.courses.some((c) => c.id === id)) return;
+    const updates = new Set(courseRepairs(data.items, subject, id));
+    if (
+      await save(
+        { items: data.items.map((x) => (updates.has(x) ? { ...x, course: id } : x)) },
+        "Updated course links",
+        false
+      )
+    )
+      setNotice("Updated " + updates.size + " saved assignment(s).");
+  }
+
   async function submit() {
-    if (busy || !picked.length) return;
-    if (await save(applyNotion(data, picked, uid), "Saved to Assignments, Tasks and Calendar")) {
+    if (busy || !picked.length || needed.size) return;
+    if (
+      await save(
+        applyNotion(
+          data,
+          picked,
+          uid,
+          new Map(subjects.filter((s) => destinations.has(s)).map((s) => [s, destination(s)]))
+        ),
+        "Saved to Assignments, Tasks and Calendar"
+      )
+    ) {
       select(new Set());
       setView("All");
       setNotice(
@@ -516,6 +568,67 @@ export default function NotionImport({
               </p>
             ) : (
               <>
+                {!!subjects.length && (
+                  <details className="notionColumns" open={!!needed.size || destinations.size > 0}>
+                    <summary>
+                      Match courses{" "}
+                      {needed.size ? "· " + needed.size + " to review" : "· " + subjects.length}
+                    </summary>
+                    <p>
+                      Choose one destination per Canvas label. Future imports reuse matching saved
+                      assignments. To change previously imported assignments together, choose Move.
+                    </p>
+                    <div className="studyFields">
+                      {subjects.map((s) => {
+                        const id = destination(s);
+                        const target = data.courses.find((c) => c.id === id);
+                        const count = target ? courseRepairs(data.items, s, id).length : 0;
+                        return (
+                          <div key={s} className="min-w-0 [overflow-wrap:anywhere]">
+                            <label>
+                              {s}
+                              <select
+                                aria-label={"Match course for " + s}
+                                value={id}
+                                onChange={(e) =>
+                                  setDestinations(new Map(destinations).set(s, e.target.value))
+                                }
+                              >
+                                <option value="" disabled>
+                                  Choose a course
+                                </option>
+                                {data.courses.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {[c.code, c.title, c.term].filter(Boolean).join(" · ")}
+                                  </option>
+                                ))}
+                                {!resolve(s) && <option value="create">Create a new course</option>}
+                                <option value="unfiled">Import without a course</option>
+                              </select>
+                            </label>
+                            {count > 0 && (
+                              <button
+                                type="button"
+                                className="soft"
+                                disabled={busy || loading}
+                                onClick={() => repair(s, id)}
+                              >
+                                Move {count} saved {count === 1 ? "assignment" : "assignments"} to{" "}
+                                {target.code || target.title}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </details>
+                )}
+                {!!needed.size && (
+                  <p role="status">
+                    Choose a course in Match courses or deselect the unmatched assignments to
+                    import.
+                  </p>
+                )}
                 <div className="row wrap notionTools">
                   <div className="tabs">
                     {views.map((v) => (
@@ -602,7 +715,7 @@ export default function NotionImport({
                     {!!available.length && (
                       <button
                         className="primary"
-                        disabled={busy || loading || !picked.length}
+                        disabled={busy || loading || !picked.length || !!needed.size}
                         aria-label={
                           "Import " +
                           picked.length +
