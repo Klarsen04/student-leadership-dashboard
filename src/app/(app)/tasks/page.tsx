@@ -2,12 +2,13 @@
 import { allTasks as loadAllTasks } from "@/lib/year/allTasks";
 
 import Link from "next/link";
+import { useCalendarCards, CalendarCards, type CalendarCard } from "@/components/tasks/CalendarCards";
 import { dayKey, isOverdue, taskDay, taskTime, taskInstant, validDay, taskHref, taskCalendarHref, showTaskCard } from "@/lib/schedule";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { differenceInCalendarWeeks, format, startOfWeek, addDays, addWeeks, isSameWeek } from "date-fns";
+import { format, startOfWeek, addDays, addWeeks, isSameWeek } from "date-fns";
 import { Plus, Check, Trash2, Play, Pause, RotateCcw, ChevronLeft, ChevronRight, ArrowLeft, CalendarDays } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
@@ -90,7 +91,7 @@ export default function TasksPage() {
   const reads=useRef(0);
   const focusStart = useRef(0);
   const [logging, setLogging] = useState(false);
-  const [weekOffset, setWeekOffset] = useState(0);
+  const dateParam = searchParams.get("date");
   const micro = useMicro();
   const shelfRef = useRef<HTMLDivElement | null>(null);
 
@@ -98,25 +99,25 @@ export default function TasksPage() {
   // the shelf being visible + data loaded). Presentation only.
   useShelfIntro(shelfRef, view === "shelf" && !loading);
 
-  const weekStart = addWeeks(startOfWeek(new Date(), { weekStartsOn: 0 }), weekOffset);
-  const activeDayIndex = selectedDay ?? new Date().getDay();
+  // A Saturday board stays on the selected day when the schedule clock crosses Sunday.
+  const pinned = validDay(dateParam) ? new Date(dateParam + "T12:00") : null;
+  const weekStart = startOfWeek(pinned ?? new Date(), { weekStartsOn: 0 });
+  const activeDayIndex = pinned?.getDay() ?? selectedDay ?? new Date().getDay();
   const selectedDate = addDays(weekStart, activeDayIndex);
   const isCurrentWeek = isSameWeek(new Date(), weekStart, { weekStartsOn: 0 });
   const noteKey = `leadership-os-note-${format(selectedDate, "yyyy-MM-dd")}`;
   const tape = TAPES[activeDayIndex];
   const {value:dailyNote,setValue:saveDailyNote}=useSyncedSetting({key:noteKey,fallback:""});
-  const dateParam=searchParams.get("date");
   const editId=searchParams.get("edit");
   const newTask=searchParams.has("new");
   const showBoard=(d:Date)=>window.history.replaceState(null,"","/tasks?date="+dayKey(d));
   useEffect(()=>{
     if(validDay(dateParam) || editId || newTask) {
       const d=validDay(dateParam)? new Date(dateParam+"T12:00"):new Date();
-      setWeekOffset(differenceInCalendarWeeks(d,new Date(),{weekStartsOn:0}));
       setSelectedDay(d.getDay());
       setView("board");
     } else if(!searchParams.has("day")) {
-      setView("shelf");setWeekOffset(0);
+      setView("shelf");
     }
   },[dateParam,editId,newTask,searchParams]);
 
@@ -198,8 +199,10 @@ export default function TasksPage() {
   const todoTasks = dayTasks.filter((t) => t.status === "todo");
   const inProgressTasks = dayTasks.filter((t) => t.status === "in_progress");
   const doneTasks = dayTasks.filter((t) => t.status === "done");
-  const totalDayTasks = dayTasks.length;
-  const completionPercent = totalDayTasks > 0 ? Math.round((doneTasks.length / totalDayTasks) * 100) : 0;
+  const { cards, notice } = useCalendarCards(view === "board" ? selectedDateStr : "");
+  const completed = doneTasks.length + cards.filter(c => c.status === "done").length;
+  const totalDayTasks = dayTasks.length + cards.length;
+  const completionPercent = totalDayTasks > 0 ? Math.round((completed / totalDayTasks) * 100) : 0;
 
   const updateTaskStatus = async (task: Task, newStatus: string) => {
     try {
@@ -678,7 +681,7 @@ export default function TasksPage() {
           <div className="flex items-end justify-between mb-4">
             <div>
               <motion.h2 key={activeDayIndex} initial={micro.reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SOFT_SPRING} className="text-4xl lg:text-5xl font-bold tracking-tight text-black" style={{ fontFamily: "var(--font-instrument-serif), Georgia, serif" }}>{tape.day}</motion.h2>
-              <p className="mt-1 text-sm text-black/40">{totalDayTasks} {totalDayTasks === 1 ? "task" : "tasks"} · {doneTasks.length} done</p>
+              <p className="mt-1 text-sm text-black/40">{totalDayTasks} {totalDayTasks === 1 ? "item" : "items"} · {completed} done</p>
             </div>
             <div className="text-right">
               <p className="text-4xl font-bold text-black">{completionPercent}%</p>
@@ -689,6 +692,7 @@ export default function TasksPage() {
             <div className="h-full rounded-full transition-all duration-500" style={{ width: `${completionPercent}%`, backgroundColor: `rgb(${tape.accentRgb})` }} />
           </div>
 
+          {notice && <div className="text-xs text-black/70 mb-3">{notice}</div>}
           {overdueCount > 0 && (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-3 mb-4 text-sm text-red-800">
               <strong>{overdueCount} overdue</strong>
@@ -703,9 +707,9 @@ export default function TasksPage() {
           )}
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 flex-1">
-            <KanbanColumn title="To Do" count={todoTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-black/60" tasks={todoTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={beginFocus} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="todo" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="in_progress" prevStatus={null} />
-            <KanbanColumn title="In Progress" count={inProgressTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-amber-500" tasks={inProgressTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={beginFocus} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="in_progress" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="done" prevStatus="todo" />
-            <KanbanColumn title="Done" count={doneTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-green-500" tasks={doneTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={() => {}} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="done" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus={null} prevStatus="in_progress" />
+            <KanbanColumn cards={cards} day={selectedDateStr} title="To Do" count={todoTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-black/60" tasks={todoTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={beginFocus} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="todo" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="in_progress" prevStatus={null} />
+            <KanbanColumn cards={cards} day={selectedDateStr} title="In Progress" count={inProgressTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-amber-500" tasks={inProgressTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={beginFocus} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="in_progress" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus="done" prevStatus="todo" />
+            <KanbanColumn cards={cards} day={selectedDateStr} title="Done" count={doneTasks.length} accent={`rgb(${tape.accentRgb})`} dotColor="bg-green-500" tasks={doneTasks} onStatusChange={updateTaskStatus} onPriorityChange={updateTaskPriority} onDelete={setDeleteTarget} onEdit={setEditTarget} onDrop={handleDrop} onStartFocus={() => {}} addingTo={addingTo} setAddingTo={setAddingTo} columnStatus="done" newTaskTitle={newTaskTitle} setNewTaskTitle={setNewTaskTitle} onQuickAdd={quickAddTask} onOpenDetails={() => { setFullAddTitle(newTaskTitle); setShowFullAdd(true); }} subtasksByParent={subtasksByParent} onAddSubtask={addSubtask} nextStatus={null} prevStatus="in_progress" />
           </div>
 
           <div className="mt-4 p-5 rounded-3xl bg-white border border-black/5 shadow-sm relative">
@@ -753,7 +757,8 @@ export default function TasksPage() {
 // Sub-components
 // ========================
 
-function KanbanColumn({ title, count, accent, dotColor, tasks, onStatusChange, onPriorityChange, onDelete, onEdit, onDrop, onStartFocus, addingTo, setAddingTo, columnStatus, newTaskTitle, setNewTaskTitle, onQuickAdd, onOpenDetails, subtasksByParent, onAddSubtask, nextStatus, prevStatus }: { title: string; count: number; accent: string; dotColor: string; tasks: Task[]; onStatusChange: (t: Task, s: string) => void; onPriorityChange: (t: Task, p: string) => void; onDelete: (t: Task) => void; onEdit: (t: Task) => void; onDrop: (id: string, s: string) => void; onStartFocus: (t: Task) => void; addingTo: string | null; setAddingTo: (s: string | null) => void; columnStatus: string; newTaskTitle: string; setNewTaskTitle: (s: string) => void; onQuickAdd: (s: string) => void; onOpenDetails: () => void; subtasksByParent: Record<string, Task[]>; onAddSubtask: (parent: Task, title: string) => void; nextStatus: string | null; prevStatus: string | null; }) {
+function KanbanColumn({ cards, day, title, count, accent, dotColor, tasks, onStatusChange, onPriorityChange, onDelete, onEdit, onDrop, onStartFocus, addingTo, setAddingTo, columnStatus, newTaskTitle, setNewTaskTitle, onQuickAdd, onOpenDetails, subtasksByParent, onAddSubtask, nextStatus, prevStatus }: { cards: CalendarCard[]; day: string; title: string; count: number; accent: string; dotColor: string; tasks: Task[]; onStatusChange: (t: Task, s: string) => void; onPriorityChange: (t: Task, p: string) => void; onDelete: (t: Task) => void; onEdit: (t: Task) => void; onDrop: (id: string, s: string) => void; onStartFocus: (t: Task) => void; addingTo: string | null; setAddingTo: (s: string | null) => void; columnStatus: string; newTaskTitle: string; setNewTaskTitle: (s: string) => void; onQuickAdd: (s: string) => void; onOpenDetails: () => void; subtasksByParent: Record<string, Task[]>; onAddSubtask: (parent: Task, title: string) => void; nextStatus: string | null; prevStatus: string | null; }) {
+  const scheduled = cards.filter(c => c.status === columnStatus);
   const [dragOver, setDragOver] = useState(false);
   const micro = useMicro();
   return (
@@ -763,13 +768,14 @@ function KanbanColumn({ title, count, accent, dotColor, tasks, onStatusChange, o
           <span className={`w-2 h-2 rounded-full ${dotColor}`} />
           <span className="text-xs font-semibold text-black/55 uppercase tracking-wider">{title}</span>
         </div>
-        <span className="min-w-[22px] py-0.5 px-2 rounded-full text-[11px] font-semibold text-black/40 text-center bg-black/5">{count}</span>
+        <span className="min-w-[22px] py-0.5 px-2 rounded-full text-[11px] font-semibold text-black/40 text-center bg-black/5">{count + scheduled.length}</span>
       </div>
       <div className={`flex-1 p-2.5 rounded-2xl border bg-[rgb(232,231,229)] flex flex-col min-h-[200px] transition-all ${dragOver ? "ring-2 ring-black/10 bg-[rgb(225,224,222)] scale-[1.01]" : "border-black/5"}`} onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={(e) => { e.preventDefault(); setDragOver(false); const id = e.dataTransfer.getData("text/plain"); if (id) onDrop(id, columnStatus); }}>
         <div className="flex-1 overflow-auto pr-0.5 space-y-2">
-          {tasks.length === 0 && !dragOver && addingTo !== columnStatus && (
+          {tasks.length === 0 && !scheduled.length && !dragOver && addingTo !== columnStatus && (
             <p className="text-[11px] text-black/25 text-center py-6">{columnStatus === "todo" ? "No tasks yet" : columnStatus === "in_progress" ? "No tape playing" : "Nothing finished yet"}</p>
           )}
+          <CalendarCards cards={scheduled} day={day} />
           {tasks.map((task) => (
             <TaskCard key={task.id} task={task} accent={accent} onStatusChange={onStatusChange} onPriorityChange={onPriorityChange} onDelete={onDelete} onEdit={onEdit} onStartFocus={onStartFocus} subtasks={subtasksByParent[task.id] || []} onAddSubtask={onAddSubtask} nextStatus={nextStatus} prevStatus={prevStatus} />
           ))}
