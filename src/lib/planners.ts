@@ -49,6 +49,7 @@ export const DEFAULT_CATEGORY = "Other Planners";
 const CATEGORY_ORDER = [
   "My Notebooks",
   "Leadora Collection",
+  "Course Workbooks",
   "365-Day Planners",
   "Study Planners",
   "Minimal Planners",

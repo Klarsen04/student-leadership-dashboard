@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronLeft,
@@ -403,9 +404,9 @@ function PlannerRoot() {
     );
   }
 
-  const openPlanner = (id: string) => {
+  const openPlanner = (id: string, page?: number) => {
     setSelectedPlannerId(id);
-    router.push(`/planner?planner=${encodeURIComponent(id)}`, { scroll: false });
+    router.push(`/planner?planner=${encodeURIComponent(id)}${page ? "&page="+page : ""}`, { scroll: false });
   };
 
   if (!urlPlanner || active?.id !== urlPlanner) {
@@ -451,10 +452,18 @@ const CATEGORY_STYLE: Record<string, { accent: string; icon: typeof CalendarDays
 
 const styleFor = (category: string) => CATEGORY_STYLE[category] ?? CATEGORY_STYLE[DEFAULT_CATEGORY];
 
+const CourseNotes = dynamic(() => import("@/components/notebooks/CourseNotes"));
+
 function PlannerLibrary({ planners, onOpen, onChanged }: {
-  planners: PlannerInfo[]; onOpen: (id: string) => void; onChanged: () => Promise<void>;
+  planners: PlannerInfo[]; onOpen: (id: string, page?: number) => void; onChanged: () => Promise<void>;
 }) {
+  const params=useSearchParams();
+  const notesOpen=params.get("view")==="courses";
   const [filter, setFilter] = useState<string | null>(null);
+  function shelf(category:string|null) {
+    if(notesOpen)window.history.replaceState(null,"","/planner");
+    setFilter(category);
+  }
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   // One open dialog at a time: duplicate/rename take a name, delete confirms,
@@ -619,14 +628,16 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
 
         {sections.length > 1 && (
           <div className="flex items-center gap-1 p-1 rounded-full bg-white/70 border border-black/5 w-fit max-w-full overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-            <SegmentButton active={filter === null} onClick={() => setFilter(null)} icon={<LayoutGrid className="w-4 h-4" />} label="All" accent="#c98a00" />
+            <SegmentButton active={!notesOpen && filter === null} onClick={() => shelf(null)} icon={<LayoutGrid className="w-4 h-4" />} label="All" accent="#c98a00" />
+            <SegmentButton active={notesOpen} label="Course notes" icon={<GraduationCap className="w-4 h-4" />}
+              onClick={() => { if(!notesOpen)window.history.pushState(null,"","/planner?view=courses"); }} accent="#694099"/>
             {sections.map((s) => {
               const { accent, icon: Icon } = styleFor(s.category);
               return (
                 <SegmentButton
                   key={s.category}
-                  active={filter === s.category}
-                  onClick={() => setFilter(s.category)}
+                  active={!notesOpen && filter === s.category}
+                  onClick={() => shelf(s.category)}
                   icon={<Icon className="w-4 h-4" />}
                   label={s.category.replace(/ Planners$/, "")}
                   accent={accent}
@@ -637,7 +648,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
         )}
       </div>
 
-      {!filter && (
+      {!filter && !notesOpen && (
         <div className="mx-4 md:mx-8 mb-4 rounded-2xl border border-[#d9caec] bg-[#f8f4ff] p-4 flex flex-wrap gap-3 items-center">
           <div className="flex-1 min-w-[195px]">
             <h2 className="font-semibold text-[#523974]">Bring your 2027 planners</h2>
@@ -653,7 +664,9 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
         </div>
       )}
 
-      {planners.length === 0 ? (
+      {notesOpen ? (
+        <CourseNotes planners={planners} onOpen={onOpen} onChanged={onChanged} />
+      ) : planners.length === 0 ? (
         <div className="px-4 md:px-8 grid gap-3 sm:grid-cols-2">
           <button
             onClick={() => setDialog({ mode: "new" })}
@@ -716,7 +729,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
         onChange={(e) => onImport(e.target.files)}
       />
       {/* Clears the app's mobile bottom nav, which is 4rem tall and sits above this. */}
-      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 px-2 py-2 rounded-full bg-white/85 backdrop-blur border border-black/5 shadow-lg">
+      <div hidden={notesOpen}><div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 px-2 py-2 rounded-full bg-white/85 backdrop-blur border border-black/5 shadow-lg">
         <button
           onClick={() => setDialog({ mode: "new" })}
           className="flex items-center gap-2 px-2 md:px-3.5 py-2 min-h-11 whitespace-nowrap rounded-full text-[13px] font-semibold text-black/70 hover:bg-black/5 transition-colors"
@@ -741,6 +754,7 @@ function PlannerLibrary({ planners, onOpen, onChanged }: {
         </a>
       </div>
 
+      </div>
       {dialog?.mode === "new" && (
         <NewNotebookDialog onClose={() => setDialog(null)} onCreate={async (o) => { setDialog(null); await doCreate(o); }} />
       )}
