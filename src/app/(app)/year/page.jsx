@@ -1,6 +1,7 @@
 "use client";
 import "./year.css";
 import dynamic from "next/dynamic";
+const CourseTimes = dynamic(() => import("@/components/year/CourseTimes"));
 const Semester = dynamic(() => import("@/components/year/Semester"));
 const Study = dynamic(() => import("@/components/year/Study"));
 const NotionImport = dynamic(() => import("@/components/year/NotionImport"));
@@ -1007,6 +1008,7 @@ export default function Home() {
                 {c.code} {c.title}
               </h3>
               <p>{[c.term, c.teacher].filter(Boolean).join(" · ")}</p>
+              <CourseTimes id={c.id} items={items} today={today} go={go} />
               <div className="actions">
                 <button
                   className="textBtn"

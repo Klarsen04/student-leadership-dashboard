@@ -146,29 +146,58 @@ export function taskStatusForSave(item, previous, liveStatus) {
 
 const courseKey = (name) => normalize(name).replace(/[\s_-]+/g, " ");
 function courseTerm(subject) {
-  const match = subject.match(/\b(20\d{2})[- ]?(FA(?:LL)?|SP(?:RING)?|SU(?:MMER)?|WI(?:NTER)?)\b/i);
-  if (!match) return "";
+  const input = courseKey(subject);
+  const after = input.match(/\b(20\d{2}) ?(fa(?:ll)?|sp(?:ring)?|su(?:mmer)?|wi(?:nter)?)\b/);
+  const before = input.match(/\b(fa(?:ll)?|sp(?:ring)?|su(?:mmer)?|wi(?:nter)?) ?(20\d{2})\b/);
+  if (!after && !before) return "";
   const season = { fa: "Fall", sp: "Spring", su: "Summer", wi: "Winter" }[
-    match[2].slice(0, 2).toLowerCase()
+    (after ? after[2] : before[1]).slice(0, 2)
   ];
-  return season + " " + match[1];
+  return season + " " + (after ? after[1] : before[2]);
 }
 
-function matchCourse(courses, subject) {
-  if (!subject) return;
-  const key = courseKey(subject);
-  const term = courseTerm(subject);
-  const eligible = courses.filter((c) => !term || !c.term || normalize(c.term) === normalize(term));
-  const exact = eligible.filter((c) => [c.code, c.title].some((name) => courseKey(name) === key));
-  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
-  // A Canvas label can include section and semester, e.g. MATH_310-W02-2026FALL.
-  const code = key.match(/^([a-z]{2,10}) ?(\d{2,4}[a-z]?)(?: |$)/);
-  if (!code) return;
-  const simple = code[1] + code[2];
-  const matches = eligible.filter((c) =>
-    [c.code, c.title].some((name) => courseKey(name).replaceAll(" ", "") === simple)
+// Learn only unambiguous links from assignments still attached to a saved course.
+export function courseResolver(courses, items) {
+  const aliases = new Map();
+  for (const x of items) {
+    if (x.kind !== "Assignment" || !x.course || !x.notionCourse) continue;
+    const k = courseKey(x.notionCourse);
+    if (!aliases.has(k)) aliases.set(k, new Set());
+    aliases.get(k).add(x.course);
+  }
+  return (subject) => {
+    if (!subject) return;
+    const k = courseKey(subject);
+    const term = courseTerm(subject);
+    const eligible = courses.filter(
+      (c) => !term || !c.term || (courseTerm(c.term) || c.term) === term
+    );
+    const prior = eligible.filter((c) => aliases.get(k)?.has(c.id));
+    if (prior.length) return prior.length === 1 ? prior[0] : undefined;
+    // Match a whole department + number anywhere, even after a professor's title.
+    // Reject cross-listings, number prefixes and multiple matching sections.
+    const words = k.replace(/[^a-z0-9]+/g, " ").trim();
+    const codes = new Set(
+      Array.from(words.matchAll(/\b([a-z]{2,10}) ?(\d{2,4}[a-z]?)\b/g), (m) => m[1] + m[2])
+    );
+    const byCode = eligible.filter((c) =>
+      [c.code, c.title].some((v) => codes.has(courseKey(v).replaceAll(" ", "")))
+    );
+    if (byCode.length) return byCode.length === 1 ? byCode[0] : undefined;
+    const exact = eligible.filter((c) => [c.code, c.title].some((v) => courseKey(v) === k));
+    if (exact.length === 1) return exact[0];
+  };
+}
+
+export function courseRepairs(items, subject, id) {
+  return items.filter(
+    (x) =>
+      x.kind === "Assignment" &&
+      !x.source &&
+      x.notionCourse &&
+      courseKey(x.notionCourse) === courseKey(subject) &&
+      x.course !== id
   );
-  if (matches.length === 1) return matches[0];
 }
 
 function importInstant({ date, time }) {
@@ -189,6 +218,7 @@ export function reviewNotion(table, map, items, courses, syncStatuses = true) {
     points = headers.indexOf("points"),
     category = headers.indexOf("category");
   const useSpan = ["due", "due date", "deadline", "due at"].includes(headers[map.due]);
+  const resolve = courseResolver(courses, items);
   const byPage = new Map(),
     byUrl = new Map(),
     byName = new Map();
@@ -241,7 +271,7 @@ export function reviewNotion(table, map, items, courses, syncStatuses = true) {
 
     // Only a stable Notion ID allows automatic changes. Never take a new
     // deadline, change a local course choice or create an assignment on refresh.
-    const course = matchCourse(courses, subject);
+    const course = resolve(subject);
     const missingCourse = subject && !before?.course && !before?.notionCourse;
     const changedCourse =
       subject && before?.notionCourse && normalize(subject) !== normalize(before.notionCourse);
@@ -352,21 +382,25 @@ export function reviewNotion(table, map, items, courses, syncStatuses = true) {
 }
 
 // Create courses only for the rows being saved, reusing them across the batch.
-export function applyNotion(data, rows, uid) {
+export function applyNotion(data, rows, uid, choices) {
+  const resolve = courseResolver(data.courses, data.items);
   const courses = [...data.courses],
     created = new Map(),
     updates = new Map(),
     fresh = [];
   for (const { before, entry, subject } of rows) {
     const next = { ...entry };
+    const selected = choices?.get(subject);
+    if (selected && courses.some((c) => c.id === selected)) next.course = selected;
+    if (selected === "unfiled" || selected === "create") next.course = "";
     if (
       subject &&
       !next.course &&
       next.notionCourse === subject &&
-      before?.notionCourse !== subject
+      (before?.notionCourse !== subject || selected === "create")
     ) {
-      let course = created.get(courseKey(subject)) || matchCourse(courses, subject);
-      if (!course) {
+      let course = created.get(courseKey(subject)) || (selected !== "unfiled" && resolve(subject));
+      if (!course && (!choices || selected === "create")) {
         course = {
           id: uid(),
           title: subject,
@@ -377,7 +411,7 @@ export function applyNotion(data, rows, uid) {
         courses.push(course);
         created.set(courseKey(subject), course);
       }
-      next.course = course.id;
+      next.course = course?.id || "";
     }
     if (before) {
       if (
