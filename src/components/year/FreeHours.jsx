@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Clock } from "lucide-react";
-import { fmt, uid } from "@/lib/year/planner";
+import { fmt, hm, uid } from "@/lib/year/planner";
 import { freeHourDates, isFreeHour, changeFreeHour } from "@/lib/year/freeHour";
 
 export default function FreeHours({ saved, setValue, items, today, busy, save, editing }) {
@@ -17,7 +17,9 @@ export default function FreeHours({ saved, setValue, items, today, busy, save, e
     setPending(true);
     try {
       const next = changeFreeHour(items, config, date, patch, uid);
-      if (await save({ items: next.items }, "Free hour updated", false)) {
+      if (
+        await save({ items: next.items }, "Free hour updated", false, null, patch.skip ? date : "")
+      ) {
         setValue({ ...saved, freeHour: next.config });
         say(
           fmt(date, { month: "short", day: "numeric" }) +
@@ -35,8 +37,9 @@ export default function FreeHours({ saved, setValue, items, today, busy, save, e
       </summary>
       <div className="semesterBody">
         <p>
-          Tuesday and Thursday · 12:30 to 2 PM. Check No event to release one date. Uncheck it to
-          reserve that date again. Changes save immediately.
+          Check No event to use 12:30–2 PM for assignments due within seven days. This adds study
+          time outside your usual hours on enabled days. Selected assignments follow automatic
+          scheduling. Uncheck to restore the event and reschedule automatic work.
         </p>
         {editing && <p>Finish your schedule or travel edits before changing an event.</p>}
         {notice && <p role="status">{notice}</p>}
@@ -66,6 +69,21 @@ export default function FreeHours({ saved, setValue, items, today, busy, save, e
                         />
                         No event
                       </label>
+                      {free &&
+                        items
+                          .filter(
+                            (x) =>
+                              x.autoStudy &&
+                              x.studyRef &&
+                              x.date === date &&
+                              x.time >= "12:30" &&
+                              x.end <= "14:00"
+                          )
+                          .map((x) => (
+                            <small key={x.id}>
+                              {hm(x.time)} – {hm(x.end)} · {x.title}
+                            </small>
+                          ))}
                       {!free && !!config.roles.length && (
                         <div className="studyFields">
                           <label>

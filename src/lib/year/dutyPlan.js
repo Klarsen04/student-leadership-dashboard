@@ -13,6 +13,8 @@ export function validTargets(q) {
   );
 }
 
+export const shiftType = (long) => (long ? "Weekend" : "Weekday");
+
 const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const time = (d) =>
   String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
@@ -23,7 +25,9 @@ const work = (x) => x.kind === "Task" || x.kind === "Assignment";
 export function sleepWindow(date, long, rounds, bedtime) {
   const bed = mins(bedtime || "23:30");
   const start = new Date(date + "T00:00");
-  start.setMinutes(Math.max(bed < 720 ? bed + 1440 : bed, (long ? 1440 : 1380) + rounds + 15));
+  const afterRounds = (long ? 1440 : 1380) + rounds + 15;
+  // Midnight rounds always have at least a half hour before sleep.
+  start.setMinutes(Math.max(bed < 720 ? bed + 1440 : bed, afterRounds, long ? 1470 : 0));
   const wake = new Date(+start + 8 * 3600000);
   return { start, wake, from: time(start), to: time(wake) };
 }

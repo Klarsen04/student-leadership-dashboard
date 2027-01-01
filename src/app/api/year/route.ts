@@ -5,6 +5,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { queueScope, queueStatus } from "@/lib/year/notionQueue";
+import { isFreeHour } from "@/lib/year/freeHour";
 import { replanStudy } from "@/lib/year/replanStudy";
 import { studyTargets, validZone } from "@/lib/year/autoStudy";
 import { taskStatusForSave } from "@/lib/year/notion";
@@ -240,6 +241,9 @@ export async function POST(request: Request) {
   const changed = data.items.filter((x) => !isDeepStrictEqual(old.get(x.id), x));
   const removed = [...old.values()].filter((x) => !next.has(x.id));
   const targets = studyTargets([...old.values()], data.items);
+  const opening = removed.find((x) => isFreeHour(x) && x.date === form?.get("releaseDate"))?.date;
+  if (opening && (targets.size || data.items.some((x) => isFreeHour(x) && x.date === opening)))
+    return conflict();
   const removedFiles = prev?.data.files.filter((f) => !data.files.some((y) => y.id === f.id)) || [];
   if (changed.some((x) => old.has(x.id) && old.get(x.id)?.kind !== x.kind))
     return problem("Plan type cannot be changed.");
@@ -345,7 +349,7 @@ export async function POST(request: Request) {
         }
         if (newTasks.length) await tx.task.createMany({ data: newTasks });
         if (newEvents.length) await tx.event.createMany({ data: newEvents });
-        const study = await replanStudy(tx, userId, doc, targets);
+        const study = await replanStudy(tx, userId, doc, targets, opening);
         if (study.added.length || study.removed.length)
           await tx.userData.update({
             where: { userId_scope_key: where(userId) },

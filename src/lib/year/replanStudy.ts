@@ -48,20 +48,30 @@ export async function replanStudy(
   tx: Prisma.TransactionClient,
   userId: string,
   doc: Planner,
-  ids: Set<string>
+  ids: Set<string>,
+  opening = ""
 ) {
   const data = doc.data;
   const added: StoredItem[] = [];
   const removed: string[] = [];
   let missed = 0;
-  const result = () => ({ added, removed, missed });
+  const enrolled: string[] = [];
+  const result = () => ({ added, removed, missed, enrolled });
+  if (opening) {
+    const through = later(opening, 7);
+    ids = new Set(
+      data.items
+        .filter((x) => x.kind === "Assignment" && x.date >= opening && x.date <= through)
+        .map((x) => x.id)
+    );
+  }
   if (!ids.size) return result();
   const now = new Date();
   const zone = data.studyZone;
   const owned = data.items.filter(
     (x) => x.kind === "Event" && x.autoStudy && x.studyRef && ids.has(x.studyRef.split("/")[0])
   );
-  if (owned.length) {
+  if (!opening && owned.length) {
     const live = await tx.event.findMany({
       where: { userId, id: { in: owned.map((x) => x.id) } },
       select: { id: true, startTime: true },
@@ -76,7 +86,7 @@ export async function replanStudy(
   }
   if (!zone || !validZone(zone)) return result();
   const assignments = data.items.filter(
-    (x) => x.kind === "Assignment" && x.autoStudy && ids.has(x.id)
+    (x) => x.kind === "Assignment" && (opening || x.autoStudy) && ids.has(x.id)
   );
   if (!assignments.length) return result();
   const tasks = await tx.task.findMany({
@@ -155,6 +165,7 @@ export async function replanStudy(
         });
     }
   }
+  const automatic = new Map(owned.map((x) => [x.id, x]));
   const busy = [
     ...meetings.values(),
     ...events.map((e) => {
@@ -167,13 +178,14 @@ export async function replanStudy(
         until: end.date,
         end: end.time,
         studyRef: refs.get(e.id),
+        autoStudy: automatic.get(e.id)?.startISO === e.startTime.toISOString() && e.startTime > now,
       };
     }),
     ...deadlines
       .filter((t) => !ids.has(t.id))
       .map((t) => ({ id: t.id, kind: "Task", ...wall(t.dueDate!, zone, true) })),
   ];
-  const plan = planAutomatic(targets, busy, config, zone, now);
+  const plan = planAutomatic(targets, busy, config, zone, now, opening);
   missed = plan.missed.length;
   let space = 1500000 - Buffer.byteLength(JSON.stringify(doc));
   for (const block of plan.added) {
@@ -184,12 +196,29 @@ export async function replanStudy(
       detail: block.detail || "",
     };
     const bytes = Buffer.byteLength(JSON.stringify(event)) + 1;
-    if (bytes > space) {
+    if (bytes + (opening ? 20 : 0) > space) {
       missed++;
       continue;
     }
+    if (opening) {
+      const parent = assignmentById.get(block.studyRef.split("/")[0])!;
+      if (!parent.autoStudy) {
+        parent.autoStudy = true;
+        enrolled.push(parent.id);
+        space -= 20;
+      }
+      const previous = owned.find((x) => x.studyRef === block.studyRef);
+      if (previous) removed.push(previous.id);
+    }
     space -= bytes;
     added.push(event);
+  }
+  if (opening && removed.length) {
+    const deleted = await tx.event.deleteMany({
+      where: { userId, id: { in: removed }, startTime: { gt: now } },
+    });
+    if (deleted.count !== removed.length) throw Error("Study calendar changed");
+    data.items = data.items.filter((x) => !removed.includes(x.id));
   }
   if (added.length) {
     await tx.event.createMany({

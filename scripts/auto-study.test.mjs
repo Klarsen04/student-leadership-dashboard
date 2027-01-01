@@ -178,3 +178,66 @@ test("semester imports remain stable on repeat saves and preserve earlier study 
     [moved.id + "/1"]
   );
 });
+
+const opening = "2027-01-05";
+const release = (targets, busy = [], config = prefs, at = now) =>
+  planAutomatic(targets, busy, config, zone, at, opening).added;
+test("a released hour moves just the next automatic stage and restoring the hold reflows it", () => {
+  const original = run([paper]).added;
+  const blocks = release([paper], original);
+  assert.deepEqual(
+    blocks.map((x) => [x.date, x.time, x.end, x.studyRef]),
+    [[opening, "12:30", "13:15", "a/0"]]
+  );
+  const events = [...blocks, original[1]];
+  assert.deepEqual(release([paper], events), []);
+  const hold = {
+    id: "hold",
+    date: opening,
+    kind: "Event",
+    time: "12:30",
+    end: "14:00",
+    startISO: "2027-01-05T17:30:00.000Z",
+    endISO: "2027-01-05T19:00:00.000Z",
+  };
+  const before = [paper, ...events.map((x, i) => ({ ...x, id: "e" + i }))];
+  assert.deepEqual([...studyTargets(before, [...before, hold], +now)], ["a"]);
+  assert.deepEqual(run([paper], [hold]).added, original);
+  assert.equal(run([paper], [hold], { ...prefs, days: [] }).added.length, 0);
+  assert.deepEqual(release([paper], [{ ...original[0], autoStudy: false }]), []);
+});
+test("release respects the daily limit, deadline buffer, calendar and seven-day lookahead", () => {
+  const near = { ...paper, id: "c", date: opening, time: "13:25" };
+  const far = { ...paper, id: "d", date: "2027-01-13" };
+  assert.deepEqual(release([far, { ...paper, done: true }]), []);
+  assert.equal(release([paper, near], [], { ...prefs, limit: 1 })[0].studyRef, "c/1");
+  assert.deepEqual(release([{ ...near, time: "13:24" }]), []);
+  assert.equal(release([paper, { ...near, time: "" }], [], { ...prefs, duration: 25 }).length, 2);
+  assert.deepEqual(release([paper], [], { ...prefs, days: [] }), []);
+  assert.deepEqual(
+    release([paper], [{ date: opening, kind: "Class", time: "12:00", end: "13:30" }]),
+    []
+  );
+  assert.deepEqual(release([paper], [], prefs, new Date("2027-01-05T18:45Z")), []);
+});
+
+test("a week-away exam keeps its practice and review dates when recall moves to free hour", () => {
+  const quiz = { ...exam, date: "2027-01-12" };
+  const original = run([quiz]).added;
+  assert.equal(original.length, 3);
+  const moved = release([quiz], original);
+  assert.deepEqual(
+    moved.map((x) => [x.date, x.studyRef]),
+    [[opening, "b/0"]]
+  );
+  assert.deepEqual(release([quiz], [...moved, ...original.slice(1)]), []);
+  const started = new Date(moved[0].startISO);
+  const hold = {
+    id: "hold",
+    kind: "Event",
+    startISO: moved[0].startISO,
+    endISO: moved[0].endISO,
+  };
+  const before = [quiz, ...moved.map((x) => ({ ...x, id: "session" }))];
+  assert.equal(studyTargets(before, [...before, hold], +started).size, 0);
+});

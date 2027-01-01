@@ -1117,6 +1117,14 @@ main:has(.yr) {
     white-space: normal;
     max-width: 105px;
   }
+  .yr .itemText:has(.shiftTime) {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .yr .timing.shiftTime {
+    text-align: left;
+    max-width: 100%;
+  }
   .yr .miniGrid {
     row-gap: 2px;
   }

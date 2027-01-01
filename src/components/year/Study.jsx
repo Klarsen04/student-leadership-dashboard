@@ -319,7 +319,7 @@ export default function Study({ items, data, date, today, busy, save, go, edit, 
             {saved.map((x) => (
               <button className="studyRow" key={x.id} onClick={() => edit("Event", x)}>
                 {day(x.date)} · {hm(x.time)} to {hm(x.end)} · {x.title}
-                {x.autoStudy && <small>Automatic · Notion</small>}
+                {x.autoStudy && <small>Automatic</small>}
               </button>
             ))}
           </>

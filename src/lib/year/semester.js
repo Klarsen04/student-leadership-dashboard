@@ -359,6 +359,10 @@ export function checkDuty(date, long, items, now = new Date()) {
     return {
       ...result,
       booked: true,
+      long:
+        shift.until === next && ["09:00", "17:00"].includes(shift.end)
+          ? shift.end === "17:00"
+          : long,
       reason: "Already scheduled · " + span(shift) + (shift.until > date ? " next day" : ""),
     };
   if (+new Date(begin) <= +now) return { ...result, reason: "Start time has passed" };
