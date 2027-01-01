@@ -12,6 +12,7 @@ export interface EngineEvent {
   isLed: boolean;
   description?: string;
   allDay?: boolean;
+  plannerCourse?: string;
 }
 
 export interface EngineClass {

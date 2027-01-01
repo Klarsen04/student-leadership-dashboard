@@ -275,6 +275,12 @@ export default function DutyPlan({ items, meetings, p, data, save, go, busy, pre
               changes. Overnight calls could interrupt that time.
             </p>
           </details>
+          {p.regularEnd && q.end > p.regularEnd && (
+            <p>
+              After {stamp(p.regularEnd)}, check exam and makeup times before booking. Regular
+              classes end on that date.
+            </p>
+          )}
           {months.map((month) => (
             <Month
               key={month.key}

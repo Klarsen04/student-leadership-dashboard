@@ -1,5 +1,6 @@
 "use client";
 
+import { studyNotice } from "./studyNotice";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
@@ -346,6 +347,7 @@ export function EventForm({
           body: JSON.stringify({ id: event.id, ...payload }),
         });
         if (!res.ok) throw new Error();
+        studyNotice(res);
         toast.success("Event updated");
       } else {
         const res = await fetch("/api/calendar", {
@@ -354,6 +356,7 @@ export function EventForm({
           body: JSON.stringify(payload),
         });
         if (!res.ok) throw new Error();
+        studyNotice(res);
         toast.success("Event created");
       }
       scheduleChanged();

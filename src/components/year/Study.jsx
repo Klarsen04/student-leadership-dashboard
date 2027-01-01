@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { BookOpen, CalendarPlus, FileUp, GraduationCap } from "lucide-react";
 import { fmt, hm, uid, add } from "@/lib/year/planner";
-import { suggestStudy, studySettings } from "@/lib/year/study";
+import { studyConflicts, suggestStudy, studySettings } from "@/lib/year/study";
 import { useSyncedSetting } from "@/lib/synced-setting";
 
 const stamp = (x) => [x.studyRef, x.date, x.time, x.end].join("|");
@@ -35,6 +35,7 @@ export default function Study({ items, data, date, today, busy, save, go, edit, 
   const saved = items
     .filter((x) => x.studyRef && x.date >= date && x.date <= add(date, 6))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const conflicts = studyConflicts(saved, items, now, p.lightReview);
   const [h, m] = p.from.split(":").map(Number),
     [endH, endM] = p.to.split(":").map(Number);
   const invalid =
@@ -316,10 +317,37 @@ export default function Study({ items, data, date, today, busy, save, go, edit, 
         {saved.length > 0 && (
           <>
             <h3>Already scheduled</h3>
+            {conflicts.length > 0 && (
+              <div role="status">
+                <p>
+                  Some sessions overlap your calendar or need a 10-minute gap. Replanning moves
+                  future automatic sessions for the affected assignments. If no time fits, those
+                  sessions will be left unscheduled.
+                </p>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    save(
+                      {},
+                      "Study schedule checked",
+                      false,
+                      null,
+                      "",
+                      conflicts.map((x) => x.id)
+                    )
+                  }
+                >
+                  Resolve study conflicts
+                </button>
+              </div>
+            )}
             {saved.map((x) => (
               <button className="studyRow" key={x.id} onClick={() => edit("Event", x)}>
                 {day(x.date)} · {hm(x.time)} to {hm(x.end)} · {x.title}
-                {x.autoStudy && <small>Automatic</small>}
+                {x.autoStudy && (
+                  <small>{conflicts.includes(x) ? "Automatic · Conflict" : "Automatic"}</small>
+                )}
               </button>
             ))}
           </>

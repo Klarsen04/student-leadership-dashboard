@@ -1,5 +1,6 @@
 import { addDays, format, isToday } from "date-fns";
 import { ChevronRight, Plus } from "lucide-react";
+import { classMeeting } from "@/lib/calendarMetrics";
 import { dayKey } from "@/lib/schedule";
 import type { EngineEvent } from "./engines/types";
 
@@ -73,7 +74,7 @@ export function Agenda({ start, end, items, onOpen, onAdd }: Props) {
                     (until > addDays(day, 1) ? format(until, "MMM d, h:mm a") : time(until));
               const type = task
                 ? "Task"
-                : item.id.startsWith("class:")
+                : classMeeting(item)
                   ? "Class"
                   : item.role === "RA"
                     ? "RA duty"

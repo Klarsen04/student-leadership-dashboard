@@ -241,6 +241,16 @@ export async function POST(request: Request) {
   const changed = data.items.filter((x) => !isDeepStrictEqual(old.get(x.id), x));
   const removed = [...old.values()].filter((x) => !next.has(x.id));
   const targets = studyTargets([...old.values()], data.items);
+  // Resolve existing conflicts only when requested in Study. Accept only
+  // future automatic blocks linked to an assignment in the saved planner.
+  for (const blockId of form?.getAll("repairStudy") || []) {
+    if (typeof blockId !== "string") continue;
+    const block = old.get(blockId);
+    if (!block?.autoStudy || !block.studyRef || Date.parse(block.startISO) <= Date.now()) continue;
+    const parent = block.studyRef.split("/")[0];
+    const assignment = next.get(parent);
+    if (assignment?.kind === "Assignment" && assignment.autoStudy) targets.add(parent);
+  }
   const opening = removed.find((x) => isFreeHour(x) && x.date === form?.get("releaseDate"))?.date;
   if (opening && (targets.size || data.items.some((x) => isFreeHour(x) && x.date === opening)))
     return conflict();

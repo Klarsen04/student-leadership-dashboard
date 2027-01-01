@@ -1,4 +1,5 @@
 "use client";
+import { useSemester } from "@/lib/useSemester";
 import FreeHours from "./FreeHours";
 import { freeHourOptions } from "@/lib/year/freeHour";
 import { useMemo, useState } from "react";
@@ -6,6 +7,7 @@ import { BusFront, CalendarDays, Moon } from "lucide-react";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { fmt, hm, uid, add } from "@/lib/year/planner";
 import {
+  termDates,
   readClasses,
   validateClasses,
   reviewSemester,
@@ -73,8 +75,21 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
   const { value: study } = useSyncedSetting(studySettings);
   const { value: dutyRange } = useSyncedSetting(dutySettings);
   const [rows, setRows] = useState([]);
+  const { config, updateSemester, semesterReady, defaultSemester } = useSemester();
+  const [startChoice, setStartChoice] = useState("");
+  const [exams, setExams] = useState(null);
+  const dates = termDates(rows);
+  const startChoiceValue = startChoice || (semesterReady && defaultSemester ? "regular" : "keep");
+  const start = dates[startChoiceValue];
+
   const [custom, setCustom] = useState(null);
   const p = custom || saved;
+  const exam =
+    exams ??
+    (config.examStart > (p.regularEnd || dates.regular) && config.examStart <= dates.end
+      ? config.examStart
+      : "");
+  const invalidExam = start && exam && (exam < start || exam > dates.end);
   const [off, setOff] = useState("");
   const [notice, say] = useState("");
   const [reading, read] = useState(false);
@@ -87,6 +102,10 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
     confirm(false);
   };
   const editRows = (next) => {
+    if (!next.length) {
+      setStartChoice("");
+      setExams(null);
+    }
     setRows(next);
     confirm(false);
     say("");
@@ -113,12 +132,12 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
       0;
   const replacing = plan && (plan.replace.length > 0 || plan.remove.length > 0);
   const dutyItems = [...items, ...possibleClasses(date, existing, p)];
-  const ranked = rankDuties(date, dutyItems, p.off).map((x) =>
+  const ranked = rankDuties(date, dutyItems, p.off, new Date(), p.rounds, study.bedtime).map((x) =>
     !x.booked && x.date < dutyRange.start ? { ...x, reason: "Before the first duty date" } : x
   );
   const choice = ranked.find((x) => x.date === pick);
   const long = override === "auto" ? choice?.long : override === "long";
-  const check = choice && checkDuty(pick, long, dutyItems);
+  const check = choice && checkDuty(pick, long, dutyItems, new Date(), p.rounds, study.bedtime);
   function sleepLabel(date, isLong) {
     const sleep = sleepWindow(date, isLong, p.rounds, study.bedtime);
     return "Sleep · " + hm(sleep.from) + " to " + hm(sleep.to);
@@ -162,7 +181,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
     }
   }
   async function publish() {
-    if (!plan || !ready || busy || (!accept && replacing)) return;
+    if (!plan || !ready || !semesterReady || invalidExam || busy || (!accept && replacing)) return;
     if (changed && !(await save(applySemester(data, plan), "Semester saved"))) return;
     setValue({
       ...p,
@@ -171,6 +190,14 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
         ...plan.linked,
       ],
     });
+    if (start)
+      updateSemester({
+        name: rows[0].term || config.name,
+        startDate: start,
+        endDate: dates.end,
+        examStart: exam,
+      });
+    else if (defaultSemester) updateSemester(config);
     setCustom(null);
     editRows([]);
     say("Schedule saved. You can reopen your courses here to make changes.");
@@ -182,7 +209,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
       busy ||
       !ready ||
       !validateOptions(p) ||
-      checkDuty(pick, long, dutyItems).reason
+      checkDuty(pick, long, dutyItems, new Date(), p.rounds, study.bedtime).reason
     )
       return;
     if (
@@ -318,6 +345,42 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                   dates as No event after saving.
                 </label>
               )}
+              {plan && (
+                <div className="studyFields">
+                  <label>
+                    Dashboard countdown
+                    <select
+                      value={startChoiceValue}
+                      onChange={(e) => setStartChoice(e.target.value)}
+                    >
+                      <option value="regular">Regular classes · {dates.regular}</option>
+                      {dates.first !== dates.regular && (
+                        <option value="first">First course · {dates.first}</option>
+                      )}
+                      <option value="keep">Keep current dates · {config.startDate}</option>
+                    </select>
+                  </label>
+                  {start && (
+                    <label>
+                      First exam date (optional)
+                      <input
+                        type="date"
+                        min={start}
+                        max={dates.end}
+                        value={exam}
+                        onChange={(e) => setExams(e.target.value)}
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+              {start && (
+                <p>
+                  Term ends {dates.end}. Add individual exam times to Calendar before choosing duty
+                  nights after regular classes end.
+                </p>
+              )}
+              {invalidExam && <p role="alert">Choose an exam date within the term.</p>}
               <p>Use Travel and days off below to adjust the timetable.</p>
               {plan && (
                 <>
@@ -390,7 +453,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                   <div className="actions">
                     <button
                       className="primary"
-                      disabled={busy || (replacing && !accept)}
+                      disabled={busy || !semesterReady || invalidExam || (replacing && !accept)}
                       onClick={publish}
                     >
                       {changed ? "Save semester" : "Save schedule settings"}
@@ -412,6 +475,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
         </div>
       </details>
       <FreeHours
+        all={items}
         {...{ saved, setValue, today, busy, save }}
         items={data.items}
         editing={!!rows.length || !!custom}
