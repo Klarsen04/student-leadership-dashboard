@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import {
   isCanvaFlyer,
   newDates,
-  planLimit,
   planTitle,
   proposalNote,
-  readPlans,
 } from "@/lib/year/raPlans";
+import { useScheduleRefresh } from "@/lib/useScheduleRefresh";
+import { accountGallery, previewFile, removeGallery, saveGallery } from "@/lib/year/gallerySync";
 import { galleryFile } from "@/lib/year/raGallery";
 import { fmt, hm, uid } from "@/lib/year/planner";
 
@@ -176,118 +176,223 @@ function PlanCard({ plan, data, items, locked, today, save, edit }) {
 }
 
 export default function RAPlans({ owner, data, busy, ...props }) {
-  const [preview, setPreview] = useState(null);
-  const [kept, setKept] = useState(null);
-  const [started, setStarted] = useState(false);
-  const [reading, setReading] = useState(false);
+  const [account, setAccount] = useState(null);
+  const [local, setLocal] = useState(null);
+  const [pending, setPending] = useState(null);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
-  const locked = reading || busy;
+  const [syncError, setSyncError] = useState("");
+  const panel = useRef(null);
+  const request = useRef(0);
+  const preview = pending || account?.gallery || local;
+  const locked = !!progress || busy;
   const saved = data.notes.filter((n) => /^RA (Program|Board) · /.test(n.title));
 
-  async function openFile(file) {
-    if (file.size > planLimit) throw new Error("Choose a plan file under 6 MB.");
-    setPreview({ id: uid(), file, plans: readPlans(await file.text()) });
+  async function refresh() {
+    if (!owner || progress || !panel.current?.open) return;
+    const token = ++request.current;
+    if (!account) setProgress("Opening gallery…");
+    try {
+      const result = await accountGallery(owner, account?.revision);
+      if (token !== request.current) return;
+      if (result) setAccount(result);
+      setSyncError("");
+    } catch (e) {
+      if (token === request.current) setSyncError(e.message);
+    } finally {
+      if (token === request.current) setProgress("");
+    }
   }
 
-  async function load(action, file) {
-    setReading(true);
+  useScheduleRefresh(refresh);
+
+  async function openPanel(event) {
+    if (event.target !== panel.current || !panel.current.open || !owner) return;
+    void refresh();
+    if (local) return;
+    try {
+      const file = await galleryFile(owner, "read");
+      if (file) setLocal(await previewFile(file));
+    } catch {
+      // A disabled IndexedDB must not prevent access to the account gallery.
+    }
+  }
+
+  async function upload(file) {
+    if (locked) return;
+    ++request.current;
+    setProgress("Checking file…");
     setError("");
     try {
-      if (action === "preview") {
-        setPreview(null);
-        await openFile(file);
-      } else if (action === "read") {
-        const previous = await galleryFile(owner, "read");
-        if (previous) {
-          setKept(previous);
-          await openFile(previous);
-        }
-      } else {
-        await galleryFile(owner, action, file);
-        setKept(action === "forget" ? null : file);
+      const next = await previewFile(file);
+      if (!account || syncError) {
+        setPending(next);
+        setError("Preview only. Reload the account gallery before saving this file.");
+        return;
       }
+      if (
+        account.gallery &&
+        !window.confirm(
+          "Replace " +
+            account.gallery.file.name +
+            " on all your devices with " +
+            file.name +
+            "? Saved notes and calendar dates will stay as they are."
+        )
+      )
+        return;
+      setPending(next);
+      setProgress("Saving to your account…");
+      const revision = await saveGallery(owner, account.revision, file);
+      setAccount({ revision, gallery: next });
+      setPending(null);
     } catch (e) {
-      setError(
-        action === "preview"
-          ? e.message
-          : "Device storage unavailable. You can still preview a file.",
-      );
+      setError(e.message);
     } finally {
-      setReading(false);
+      setProgress("");
+    }
+  }
+
+  async function remove() {
+    if (
+      locked ||
+      !window.confirm(
+        "Remove the account gallery from all devices? Saved notes, calendar dates, Canva designs and separate browser copies will stay as they are."
+      )
+    )
+      return;
+    ++request.current;
+    setProgress("Removing gallery…");
+    setError("");
+    try {
+      const revision = await removeGallery(owner, account.revision);
+      setAccount({ revision, gallery: null });
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setProgress("");
+    }
+  }
+
+  async function storeLocal(keep) {
+    setProgress("Updating this device…");
+    setError("");
+    try {
+      await galleryFile(owner, keep ? "keep" : "forget", preview?.file);
+      setLocal(keep ? preview : null);
+    } catch {
+      setError("Could not update the copy in this browser.");
+    } finally {
+      setProgress("");
     }
   }
 
   return (
-    <details
-      className="raPlans"
-      onToggle={(e) => {
-        if (e.target === e.currentTarget && e.currentTarget.open && !started && owner) {
-          setStarted(true);
-          load("read");
-        }
-      }}
-    >
-      <summary>Boards &amp; programs · {saved.length} saved</summary>
+    <details className="raPlans" ref={panel} onToggle={openPanel}>
+      <summary>Boards &amp; programs · {saved.length} saved proposals</summary>
       <p>
-        Open a Leadora RA plans file to browse. Expand a design to see its proposal. Save proposals
-        or check program dates to keep their Canva links in your planner.
+        Upload a JSON file to save the gallery and its pictures to your account across devices.
+        Notes and calendar dates are added only when you choose them.
       </p>
       <label>
-        Choose a plan file
+        {account?.gallery ? "Replace account gallery" : "Upload gallery"}
         <input
           type="file"
           accept=".json,application/json"
-          disabled={locked}
+          disabled={locked || !owner}
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) load("preview", file);
+            if (file) upload(file);
           }}
         />
       </label>
-      {error && <p role="alert">{error}</p>}
       <div role="status">
-        {reading ? (
-          "Loading gallery…"
-        ) : (
-          <>
-            {preview && (
-              <p>
-                {preview.file.name} · {preview.plans.length} designs
-              </p>
-            )}
-            {kept && <p>Kept on this device · {kept.name}</p>}
-          </>
-        )}
+        {progress ||
+          (preview && (
+            <p>
+              {pending
+                ? "Unsaved preview"
+                : account?.gallery
+                  ? "Saved to your account"
+                  : "On this device only"}
+              {" · "}
+              {preview.file.name} · {preview.plans.length} designs
+            </p>
+          ))}
       </div>
-      {(preview || kept) && (
-        <>
-          <p>
-            Pictures stay on this device. On a trusted device, keep one file here for next time.
-          </p>
+      {(error || syncError) && (
+        <div role="alert">
+          <p>{[syncError, error].filter(Boolean).join(" ")}</p>
+          <button
+            className="soft"
+            disabled={locked}
+            onClick={() => {
+              setError("");
+              refresh();
+            }}
+          >
+            Reload account gallery
+          </button>
+        </div>
+      )}
+      {pending && (
+        <div className="actions">
+          <button
+            className="primary"
+            disabled={locked || !account || !!syncError}
+            onClick={() => upload(pending.file)}
+          >
+            Save preview to account
+          </button>
+          <button
+            className="textBtn"
+            disabled={locked}
+            onClick={() => {
+              setPending(null);
+              setError("");
+            }}
+          >
+            Discard preview
+          </button>
+        </div>
+      )}
+      {local && !pending && !account?.gallery && (
+        <button
+          className="primary"
+          disabled={locked || !account || !!syncError}
+          onClick={() => upload(local.file)}
+        >
+          Save this gallery to account
+        </button>
+      )}
+      {(preview || local) && (
+        <details>
+          <summary>Manage gallery</summary>
+          {local && <p>Separate copy in this browser · {local.file.name}</p>}
           <div className="actions">
-            {owner && preview && preview.file !== kept && (
-              <button className="soft" disabled={locked} onClick={() => load("keep", preview.file)}>
-                {kept ? "Replace kept gallery" : "Keep gallery on this device"}
+            {local && account?.gallery && !pending && (
+              <button className="soft" disabled={locked} onClick={() => setPending(local)}>
+                Preview device copy
               </button>
             )}
-            {kept && preview?.file !== kept && (
-              <button className="soft" disabled={locked} onClick={() => load("preview", kept)}>
-                Reopen kept gallery
+            {preview && preview !== local && (
+              <button className="soft" disabled={locked} onClick={() => storeLocal(true)}>
+                {local ? "Replace device copy" : "Keep a copy on this device"}
               </button>
             )}
-            {kept && (
-              <button className="textBtn" disabled={locked} onClick={() => load("forget")}>
-                Forget kept file
+            {local && (
+              <button className="textBtn" disabled={locked} onClick={() => storeLocal(false)}>
+                Forget device copy
               </button>
             )}
-            {preview && (
-              <button className="textBtn" disabled={locked} onClick={() => setPreview(null)}>
-                Close preview
+            {account?.gallery && !pending && (
+              <button className="textBtn" disabled={locked || !!syncError} onClick={remove}>
+                Remove account gallery
               </button>
             )}
           </div>
-        </>
+        </details>
       )}
       {preview &&
         ["Program", "Board"].map((type) => {
