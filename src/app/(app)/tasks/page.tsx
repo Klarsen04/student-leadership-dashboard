@@ -2,13 +2,13 @@
 import { allTasks as loadAllTasks } from "@/lib/year/allTasks";
 
 import Link from "next/link";
-import { dayKey, isOverdue, taskDay, taskTime, taskInstant, validDay, taskHref } from "@/lib/schedule";
+import { dayKey, isOverdue, taskDay, taskTime, taskInstant, validDay, taskHref, taskCalendarHref } from "@/lib/schedule";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { differenceInCalendarWeeks, format, startOfWeek, addDays, addWeeks, isSameWeek } from "date-fns";
-import { Plus, Check, Trash2, Play, Pause, RotateCcw, ChevronLeft, ChevronRight, ArrowLeft } from "lucide-react";
+import { Plus, Check, Trash2, Play, Pause, RotateCcw, ChevronLeft, ChevronRight, ArrowLeft, CalendarDays } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
 import { motion } from "motion/react";
@@ -72,6 +72,12 @@ export default function TasksPage() {
   });
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const [editTarget, setEditTarget] = useState<Task | null>(null);
+  // Calendar and search can open this dialog without a mounted trigger.
+  const returnTask = useRef<string | null>(null);
+  function closeEditor() {
+    returnTask.current = editTarget?.id ?? null;
+    setEditTarget(null);
+  }
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [showFullAdd, setShowFullAdd] = useState(false);
@@ -610,7 +616,7 @@ export default function TasksPage() {
       </header>
 
       <div className="flex flex-wrap gap-4 items-center mb-5 text-sm font-medium">
-        <input aria-label="Board date" type="date" className="rounded-full bg-white/80 py-2 px-3" value={selectedDateStr} onChange={e=>{if(validDay(e.target.value))showBoard(new Date(e.target.value+"T12:00"))}}/>
+        <input id="task-board-date" aria-label="Board date" type="date" className="rounded-full bg-white/80 py-2 px-3" value={selectedDateStr} onChange={e=>{if(validDay(e.target.value))showBoard(new Date(e.target.value+"T12:00"))}}/>
         <Link className="hover:underline" href={"/calendar?view=day&date="+selectedDateStr}>Calendar</Link>
         <Link className="hover:underline" href={"/year?section=Calendar&mode=Week&date="+selectedDateStr}>Planner</Link>
       </div>
@@ -723,10 +729,21 @@ export default function TasksPage() {
         <Plus className="w-5 h-5" /> Add Task
       </motion.button>
 
-      <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent>
+      <Dialog open={!!editTarget} onOpenChange={(open) => !open && closeEditor()}>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            const id = returnTask.current;
+            returnTask.current = null;
+            if (!id) return;
+            const target = document.getElementById("task-title-" + id) ?? document.getElementById("task-board-date");
+            if (!target) return;
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: "center" });
+          }}
+        >
           <DialogHeader><DialogTitle>Edit Task</DialogTitle><DialogDescription>Update task details</DialogDescription></DialogHeader>
-          {editTarget && <EditTaskForm task={editTarget} onSaved={(u) => { changed(); if(u.dueDate)showBoard(new Date(taskDay(u.dueDate)+"T12:00")); setTasks((p) => p.map((t) => t.id === u.id ? { ...t, ...u } : t)); setEditTarget(null); }} onCancel={() => setEditTarget(null)} />}
+          {editTarget && <EditTaskForm task={editTarget} onSaved={(u) => { changed(); if(u.dueDate)showBoard(new Date(taskDay(u.dueDate)+"T12:00")); setTasks((p) => p.map((t) => t.id === u.id ? { ...t, ...u } : t)); closeEditor(); }} onCancel={closeEditor} />}
         </DialogContent>
       </Dialog>
 
@@ -786,6 +803,7 @@ const PRIORITY_HEX: Record<string, string> = {
 
 function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, onEdit, onStartFocus, subtasks, onAddSubtask, nextStatus, prevStatus }: { task: Task; accent: string; onStatusChange: (t: Task, s: string) => void; onDelete: (t: Task) => void; onPriorityChange: (t: Task, p: string) => void; onEdit: (t: Task) => void; onStartFocus: (t: Task) => void; subtasks: Task[]; onAddSubtask: (parent: Task, title: string) => void; nextStatus: string | null; prevStatus: string | null; }) {
   const isDone = task.status === "done";
+  const calendarHref = taskCalendarHref(task);
   const priorities = ["low", "medium", "high", "urgent"];
   const micro = useMicro();
   const [subInput, setSubInput] = useState("");
@@ -813,7 +831,8 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
           {isDone && <Check className="w-3 h-3" />}
         </button>
         <div className="flex-1 min-w-0">
-          <button onClick={() => onEdit(task)} className="text-left w-full">
+          <button id={"task-title-" + task.id} onClick={() => onEdit(task)}
+            className="text-left w-full rounded-md [overflow-wrap:anywhere] focus:ring-2 focus:ring-violet-600 focus:ring-offset-1">
             <p className={`text-sm font-medium leading-tight line-clamp-2 ${isDone ? "line-through text-black/40" : "text-black"}`}>{task.title}</p>
           </button>
           {task.dueDate && isOverdue(task) && (
@@ -823,6 +842,13 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
           )}
           <div className="flex flex-wrap items-center justify-between gap-1 mt-2.5">
             <div className="flex items-center gap-1.5">
+              {calendarHref && (
+                <Link href={calendarHref} prefetch={false} draggable={false}
+                  aria-label={"Open " + task.title + " in Calendar"}
+                  className="inline-flex items-center gap-1 min-h-11 rounded-md px-1.5 text-xs font-medium text-violet-800 hover:underline focus-visible:ring-2 focus-visible:ring-violet-600">
+                  <CalendarDays aria-hidden="true" className="size-4" /> Calendar
+                </Link>
+              )}
               {task.hours && <span className="text-[11px] text-black/35">{Math.round(task.hours * 60)} min</span>}
               {task.recurrence && <RotateCcw className="w-3 h-3 text-black/30" />}
               <button aria-label={`Change priority for ${task.title}, currently ${task.priority}`} onClick={() => { const idx = priorities.indexOf(task.priority); onPriorityChange(task, priorities[(idx + 1) % priorities.length]); }} className="grid size-8 place-items-center hover:opacity-70"><PriorityDot priority={task.priority} /></button>
@@ -909,11 +935,11 @@ function EditTaskForm({ task, onSaved, onCancel }: { task: Task; onSaved: (u: Pa
   };
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div><label className="text-sm font-medium">Title *</label><Input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
-      <div><label className="text-sm font-medium">Description</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional details..." className="w-full h-20 border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
+      <div><label htmlFor="edit-task-title" className="text-sm font-medium">Title *</label><Input id="edit-task-title" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
+      <div><label htmlFor="edit-task-description" className="text-sm font-medium">Description</label><textarea id="edit-task-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional details..." className="w-full h-20 border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring" /></div>
       <div><label className="text-sm font-medium">Due date</label><Input type="date" aria-label="Due date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></div>
       {form.dueDate && <label className="text-sm font-medium">Due time (optional)<Input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label>}
-      <div className="grid grid-cols-2 gap-3"><div><label className="text-sm font-medium">Priority</label><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label className="text-sm font-medium">Hours</label><Input type="number" step="any" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
+      <div className="grid grid-cols-2 gap-3"><div><label htmlFor="edit-task-priority" className="text-sm font-medium">Priority</label><select id="edit-task-priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="w-full h-10 border rounded-md px-3 text-sm bg-background">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>)}</select></div><div><label htmlFor="edit-task-hours" className="text-sm font-medium">Hours</label><Input id="edit-task-hours" type="number" step="any" min="0" max="24" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder="e.g. 2" /></div></div>
       <div className="flex gap-2"><Button type="submit" className="flex-1" disabled={saving || !form.title}>{saving ? "Saving..." : "Save Changes"}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
     </form>
   );
