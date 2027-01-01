@@ -1,21 +1,68 @@
 "use client";
-import { useState, useMemo } from "react";
-import { BusFront, CalendarPlus, Moon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BusFront, CalendarDays, Moon } from "lucide-react";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { fmt, hm, uid, add } from "@/lib/year/planner";
 import {
   readClasses,
   validateClasses,
-  semesterPlan,
+  reviewSemester,
+  applySemester,
   semesterSettings,
   nySpring,
   dutyEvents,
   rankDuties,
+  checkDuty,
   validateOptions,
+  possibleClasses,
 } from "@/lib/year/semester";
+import MeetingEditor from "./MeetingEditor";
+import "./semester.css";
 
 const day = (d) => fmt(d, { weekday: "short", month: "short", day: "numeric" });
-const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function Departures({ name, value, change }) {
+  const [at, setAt] = useState("");
+  const times = [...new Set(value.split(/[\s,]+/).filter(Boolean))].sort();
+  return (
+    <div className="semesterBody">
+      <b>{name}</b>
+      <div className="actions">
+        {times.map((t) => (
+          <button
+            key={t}
+            className="soft"
+            aria-label={"Remove " + name + " " + hm(t)}
+            onClick={() => change(times.filter((x) => x !== t).join(" "))}
+          >
+            {hm(t)} ×
+          </button>
+        ))}
+      </div>
+      <div className="studyFields">
+        <label>
+          Add a departure
+          <input
+            aria-label={name + " departure"}
+            type="time"
+            value={at}
+            onChange={(e) => setAt(e.target.value)}
+          />
+        </label>
+        <button
+          className="soft"
+          disabled={!at || times.includes(at)}
+          onClick={() => {
+            change([...times, at].sort().join(" "));
+            setAt("");
+          }}
+        >
+          Add time
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function Semester({ items, data, date, today, busy, go, save, ready }) {
   const { value: saved, setValue, hydrated } = useSyncedSetting(semesterSettings);
   const [rows, setRows] = useState([]);
@@ -26,32 +73,48 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
   const [reading, read] = useState(false);
   const [pick, select] = useState("");
   const [override, choose] = useState("auto");
-  const set = (change) => {
-    setCustom({ ...p, ...change });
+  const [accept, confirm] = useState(false);
+  const set = (patch) => {
+    setCustom({ ...p, ...patch });
+    say("");
+    confirm(false);
+  };
+  const editRows = (next) => {
+    setRows(next);
+    confirm(false);
     say("");
   };
-  const plan = useMemo(() => {
-    if (!rows.length || !validateOptions(p)) return;
-    return semesterPlan(rows, p, data.courses, items, uid);
-  }, [rows, p, data.courses, items]);
-  const ranked = useMemo(() => rankDuties(date, items, p.off), [date, items, p.off]);
+  const { plan, error } = useMemo(() => {
+    if (!rows.length || !validateOptions(p)) return {};
+    try {
+      return { plan: reviewSemester(rows, p, data.courses, items, uid, today) };
+    } catch (e) {
+      return { error: e.message };
+    }
+  }, [rows, p, data.courses, items, today]);
+  const existing = (saved.meetings || []).filter((x) => data.courses.some((c) => c.id === x.id));
+  const changed =
+    !!plan &&
+    plan.courses.length +
+      plan.items.length +
+      plan.updates.length +
+      plan.replace.length +
+      plan.remove.length >
+      0;
+  const replacing = plan && (plan.replace.length > 0 || plan.remove.length > 0);
+  const dutyItems = [...items, ...possibleClasses(date, existing, p)];
+  const ranked = rankDuties(date, dutyItems, p.off);
   const choice = ranked.find((x) => x.date === pick);
   const long = override === "auto" ? choice?.long : override === "long";
-  const shift = choice ? dutyEvents(pick, long, p.rounds, uid) : [];
-  const conflict =
-    choice &&
-    items.find(
-      (x) =>
-        !x.done &&
-        !["Task", "Assignment"].includes(x.kind) &&
-        x.date + "T" + (x.time || "00:00") < shift[0].until + "T" + shift[0].end &&
-        (x.until || x.date) + "T" + (x.end || "23:59") > pick + "T17:00"
-    );
+  const check = choice && checkDuty(pick, long, dutyItems);
+  const available = ranked.filter((x) => !x.reason);
+  const booked = ranked.filter((x) => x.booked);
+  const blocked = ranked.filter((x) => x.reason && !x.booked);
   async function load(file) {
     if (!file) return;
     read(true);
     say("");
-    setRows([]);
+    editRows([]);
     try {
       if (file.size > 15000000) throw Error("Choose a class schedule under 15 MB.");
       let parsed;
@@ -79,30 +142,35 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
     }
   }
   async function publish() {
-    if (!plan || !ready || busy) return;
-    if (
-      await save(
-        { courses: [...data.courses, ...plan.courses], items: [...data.items, ...plan.items] },
-        "Semester added to both calendars"
-      )
-    ) {
-      setValue(p);
-      setCustom(null);
-      setRows([]);
-      say("Schedule saved. Review your week below or choose a date for duty.");
-    }
+    if (!plan || !ready || busy || (!accept && replacing)) return;
+    if (changed && !(await save(applySemester(data, plan), "Semester saved"))) return;
+    setValue({
+      ...p,
+      meetings: [
+        ...existing.filter((x) => !plan.linked.some((y) => x.id === y.id)),
+        ...plan.linked,
+      ],
+    });
+    setCustom(null);
+    editRows([]);
+    say("Schedule saved. You can reopen your courses here to make changes.");
   }
   async function book() {
     if (
       !choice ||
-      conflict ||
+      choice.reason ||
       busy ||
       !ready ||
       !validateOptions(p) ||
-      new Date(pick + "T17:00") <= new Date()
+      checkDuty(pick, long, dutyItems).reason
     )
       return;
-    if (await save({ items: [...data.items, ...shift] }, "Duty and rounds added")) {
+    if (
+      await save(
+        { items: [...data.items, ...dutyEvents(pick, long, p.rounds, uid)] },
+        "Duty and rounds added"
+      )
+    ) {
       select("");
       choose("auto");
       go("Calendar", pick, "Week");
@@ -110,16 +178,19 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
   }
   if (!ready || !hydrated) return null;
   return (
-    <section className="card">
-      <details>
-        <summary className="cursor-pointer font-semibold text-[#594276] py-2">
-          <BusFront className="inline mr-2" size={18} /> Semester setup, shuttles and wake-up times
+    <div className="semester">
+      <details className="card">
+        <summary>
+          <CalendarDays size={19} /> Semester setup
         </summary>
-        <div className="academicFlow mt-3">
-          <p>
-            Choose a View My Classes PDF or a Leadora semester file. Check the preview before adding
-            classes and rides. The original file stays on this device.
-          </p>
+        <div className="semesterBody">
+          <h3>1. Choose your classes</h3>
+          <p>Upload your class PDF or Leadora JSON. Review meetings before saving.</p>
+          {existing.length > 0 && (
+            <button className="soft" onClick={() => editRows(existing)}>
+              Edit saved schedule
+            </button>
+          )}
           <div className="studyFields">
             <label>
               Class schedule
@@ -133,239 +204,272 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                 }}
               />
             </label>
-            <label>
-              Last regular class date
-              <input
-                type="date"
-                value={p.regularEnd}
-                onChange={(e) => set({ regularEnd: e.target.value })}
-              />
-            </label>
           </div>
-          <div className="actions">
-            <button className="soft" onClick={() => set({ ...nySpring })}>
-              Use NYIT spring 2027 dates
-            </button>
-            <button
-              className="textBtn"
-              onClick={() => set({ changes: {}, regularEnd: "", off: [] })}
-            >
-              Clear date exceptions
-            </button>
-          </div>
-          {p.changes?.["2027-03-02"] === 3 && (
-            <p>
-              March 2 follows Wednesday’s schedule. Regular classes stop May 10 in this preset.
-              Check makeup meetings and add finals separately.{" "}
-              <a
-                className="underline"
-                href="https://catalog.nyit.edu/general_information/academic_calendar/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Academic calendar
-              </a>
-            </p>
-          )}
-          <details>
-            <summary className="cursor-pointer py-2">
-              Shuttle times, days off and round length
-            </summary>
-            <p>
-              Check these departures against current service. The starting list uses the supplied
-              2025 timetable with 6 PM from campus and 6:30 PM from the residence replacing 7 and
-              7:30 PM.
-            </p>
-            <div className="studyFields">
-              {[
-                ["outbound", "To campus"],
-                ["inbound", "From campus"],
-              ].map(([field, name]) => (
-                <label key={field}>
-                  {name} · 24-hour times
-                  <textarea
-                    rows={4}
-                    value={p[field]}
-                    onChange={(e) => set({ [field]: e.target.value })}
-                  />
-                </label>
-              ))}
-            </div>
-            <div className="studyFields">
-              {[
-                ["ride", "Bus ride"],
-                ["buffer", "Walking buffer"],
-                ["prep", "Get ready"],
-                ["rounds", "Each round"],
-              ].map(([field, name]) => (
-                <label key={field}>
-                  {name} · minutes
-                  <input
-                    type="number"
-                    min={1}
-                    max={field === "rounds" ? 45 : 180}
-                    value={p[field] || ""}
-                    onChange={(e) => set({ [field]: Number(e.target.value) })}
-                  />
-                </label>
-              ))}
-            </div>
-            <div className="studyFields mt-3">
-              <label>
-                Holiday or no-school date
-                <input type="date" value={off} onChange={(e) => setOff(e.target.value)} />
-              </label>
-              <button
-                className="soft"
-                disabled={!off || p.off.includes(off)}
-                onClick={() => {
-                  set({ off: [...p.off, off].sort() });
-                  setOff("");
-                }}
-              >
-                Add day off
-              </button>
-            </div>
-            <div className="actions mt-3">
-              {p.off.map((d) => (
-                <button
-                  key={d}
-                  className="soft"
-                  aria-label={"Remove day off " + d}
-                  onClick={() => set({ off: p.off.filter((x) => x !== d) })}
-                >
-                  {day(d)} ×
-                </button>
-              ))}
-            </div>
-            <p>
-              Days off apply to new imports and duty suggestions. Saved meetings remain editable in
-              Calendar.
-            </p>
-            <button
-              className="soft"
-              disabled={!validateOptions(p)}
-              onClick={() => {
-                setValue(p);
-                setCustom(null);
-                say("Travel and duty settings saved.");
-              }}
-            >
-              Save settings
-            </button>
-          </details>
-          {!validateOptions(p) && (
-            <p role="alert">
-              Use 24-hour departures, positive minutes and a round length of up to 45 minutes.
-            </p>
-          )}
-          <label className="studyRow">
-            <input
-              type="checkbox"
-              checked={p.travel !== false}
-              onChange={(e) => set({ travel: e.target.checked })}
-            />
-            Include getting ready and round-trip shuttles on campus days
-          </label>
           {reading && <p role="status">Reading your schedule…</p>}
           {notice && <p role="status">{notice}</p>}
-          {plan && (
+          {!!rows.length && (
             <>
-              <h3>Review {rows.length} courses</h3>
+              <h3>2. Review {rows.length} courses</h3>
+              <p>
+                Open a course to edit its days, times and location. Only confirmed meetings go on
+                Calendar.
+              </p>
               {rows.map((x, i) => (
-                <div key={i} className="studyRow">
-                  <span className="flex-1">
-                    <b>
-                      {x.code} · {x.title}
-                    </b>
-                    <small>
-                      {x.days.length
-                        ? x.days.map((d) => days[d]).join(" / ") +
-                          " · " +
-                          hm(x.time) +
-                          " to " +
-                          hm(x.end)
-                        : "Time TBA · course only"}{" "}
-                      {x.room}
-                    </small>
-                    <small>
-                      {day(x.from)} to {day(x.to)}
-                    </small>
-                  </span>
-                  {x.days.length > 0 && (
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={x.remote}
-                        onChange={(e) =>
-                          setRows(
-                            rows.map((v, j) => (i === j ? { ...v, remote: e.target.checked } : v))
-                          )
-                        }
-                      />{" "}
-                      Online
-                    </label>
-                  )}
-                  <button
-                    className="textBtn"
-                    onClick={() => setRows(rows.filter((_, j) => j !== i))}
-                  >
-                    Skip
-                  </button>
-                </div>
+                <MeetingEditor
+                  key={x.code + i}
+                  row={x}
+                  update={(patch) =>
+                    editRows(rows.map((v, j) => (i === j ? { ...v, ...patch } : v)))
+                  }
+                  skip={() => editRows(rows.filter((_, j) => j !== i))}
+                />
               ))}
-              {p.travel !== false && plan.journeys.length > 0 && (
-                <details open>
-                  <summary className="cursor-pointer">
-                    First campus trips · {plan.journeys.length} campus days
-                  </summary>
-                  {plan.journeys.slice(0, 2).map((x) => (
-                    <p key={x.date}>
-                      <b>{day(x.date)}</b> ·{" "}
-                      {x.out
-                        ? "Wake " + hm(x.wake) + ", leave " + hm(x.out) + ", arrive " + hm(x.arrive)
-                        : "No outbound ride"}{" "}
-                      ·{" "}
-                      {x.back ? "Return " + hm(x.back) + ", home " + hm(x.home) : "No return ride"}
-                    </p>
-                  ))}
-                </details>
+              {error && <p role="alert">{error}</p>}
+              <h3>3. Check dates and travel</h3>
+              <div className="studyFields">
+                <label>
+                  Last regular class date
+                  <input
+                    type="date"
+                    value={p.regularEnd}
+                    onChange={(e) => set({ regularEnd: e.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="actions">
+                <button
+                  className="soft"
+                  onClick={() =>
+                    set({
+                      off: nySpring.off,
+                      changes: nySpring.changes,
+                      regularEnd: nySpring.regularEnd,
+                    })
+                  }
+                >
+                  NYIT spring 2027 dates
+                </button>
+                <button
+                  className="textBtn"
+                  onClick={() => set({ changes: {}, regularEnd: "", off: [] })}
+                >
+                  Clear exceptions
+                </button>
+              </div>
+              {p.changes?.["2027-03-02"] === 3 && (
+                <p>
+                  March 2 follows Wednesday’s schedule. Add makeup meetings and finals separately.{" "}
+                  <a
+                    className="underline"
+                    href="https://catalog.nyit.edu/general_information/academic_calendar/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    NYIT calendar
+                  </a>
+                </p>
               )}
-              {plan.warnings.length > 0 && (
-                <details open>
-                  <summary>{plan.warnings.length} conflicts or unavailable rides</summary>
-                  {plan.warnings.map((w, i) => (
-                    <p key={i}>{w}</p>
-                  ))}
-                </details>
+              <label className="studyRow">
+                <input
+                  type="checkbox"
+                  checked={p.travel !== false}
+                  onChange={(e) => set({ travel: e.target.checked })}
+                />
+                Include wake-up times and round-trip shuttles
+              </label>
+              <p>Use Travel and days off below to adjust the timetable.</p>
+              {plan && (
+                <>
+                  {p.travel !== false && plan.journeys.length > 0 && (
+                    <details className="semesterList" open>
+                      <summary>{plan.journeys.length} campus days</summary>
+                      <div className="tripList">
+                        {plan.journeys.map((j) => (
+                          <div key={j.date}>
+                            <b>{day(j.date)}</b>
+                            <small>
+                              {j.out
+                                ? "Wake " +
+                                  hm(j.wake) +
+                                  " · Leave " +
+                                  hm(j.out) +
+                                  " · Arrive " +
+                                  hm(j.arrive)
+                                : "No outbound ride"}
+                            </small>
+                            <small>
+                              {j.back
+                                ? "Return " + hm(j.back) + " · Home " + hm(j.home)
+                                : "No return ride"}
+                            </small>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                  {plan.warnings.length > 0 && (
+                    <details className="semesterList">
+                      <summary>{plan.warnings.length} travel or meeting conflicts</summary>
+                      <div className="tripList">
+                        {plan.warnings.map((w, i) => (
+                          <p key={i}>{w}</p>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                  <b>
+                    {plan.courses.length} new courses · {plan.items.length} new calendar entries ·{" "}
+                    {plan.updates.length} course updates
+                  </b>
+                  {replacing && (
+                    <>
+                      <details className="semesterList">
+                        <summary>
+                          Review {plan.replace.length} changes and {plan.remove.length} removals
+                        </summary>
+                        <div className="tripList">
+                          {[...plan.replace, ...plan.remove].map((x) => (
+                            <p key={x.id}>
+                              {plan.remove.includes(x) ? "Remove" : "Update"} · {day(x.date)} ·{" "}
+                              {x.title} · {hm(x.time)} to {hm(x.end)}
+                            </p>
+                          ))}
+                        </div>
+                      </details>
+                      <label className="studyRow">
+                        <input
+                          type="checkbox"
+                          checked={accept}
+                          onChange={(e) => confirm(e.target.checked)}
+                        />
+                        Apply the listed changes to my imported meetings and rides
+                      </label>
+                    </>
+                  )}
+                  <div className="actions">
+                    <button
+                      className="primary"
+                      disabled={busy || (replacing && !accept)}
+                      onClick={publish}
+                    >
+                      {changed ? "Save semester" : "Save schedule settings"}
+                    </button>
+                    <button className="soft" onClick={() => editRows([])}>
+                      Cancel preview
+                    </button>
+                  </div>
+                </>
               )}
-              <button
-                className="primary"
-                disabled={busy || (!plan.items.length && !plan.courses.length)}
-                onClick={publish}
-              >
-                <CalendarPlus size={17} />
-                {plan.items.length || plan.courses.length
-                  ? "Add " +
-                    plan.courses.length +
-                    " courses and " +
-                    plan.items.length +
-                    " calendar entries"
-                  : "Already on your calendar"}
-              </button>
             </>
           )}
         </div>
       </details>
-      <details>
-        <summary className="cursor-pointer font-semibold text-[#594276] py-2">
-          <Moon className="inline mr-2" size={18} /> Find an RA duty night
+      <details className="card">
+        <summary>
+          <BusFront size={19} /> Travel and days off
         </summary>
-        <div className="academicFlow mt-3">
+        <div className="semesterBody">
           <p>
-            Shorter duties with fewer deadlines and no early commitments come first. Check
-            unannounced classes and get duty approval separately.
+            Based on your 2025 shuttle timetable with the 6 PM and 6:30 PM changes. Confirm service
+            before leaving. Tap a time to remove it.
           </p>
+          <div className="semesterColumns">
+            <Departures
+              name="To campus"
+              value={p.outbound}
+              change={(outbound) => set({ outbound })}
+            />
+            <Departures
+              name="From campus"
+              value={p.inbound}
+              change={(inbound) => set({ inbound })}
+            />
+          </div>
+          <h3>Allow time in minutes</h3>
+          <div className="studyFields">
+            {[
+              ["ride", "Bus ride"],
+              ["buffer", "Walking buffer"],
+              ["prep", "Get ready"],
+              ["rounds", "Each round"],
+            ].map(([k, name]) => (
+              <label key={k}>
+                {name}
+                <input
+                  type="number"
+                  min={1}
+                  max={k === "rounds" ? 45 : 180}
+                  value={p[k] || ""}
+                  onChange={(e) => set({ [k]: Number(e.target.value) })}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="studyFields">
+            <label>
+              Holiday or day off
+              <input type="date" value={off} onChange={(e) => setOff(e.target.value)} />
+            </label>
+            <button
+              className="soft"
+              disabled={!off || p.off.includes(off)}
+              onClick={() => {
+                set({ off: [...p.off, off].sort() });
+                setOff("");
+              }}
+            >
+              Add day off
+            </button>
+          </div>
+          <div className="actions">
+            {p.off.map((d) => (
+              <button
+                key={d}
+                className="soft"
+                aria-label={"Remove day off " + d}
+                onClick={() => set({ off: p.off.filter((v) => v !== d) })}
+              >
+                {day(d)} ×
+              </button>
+            ))}
+          </div>
+          <p>
+            Save these preferences for future duty suggestions and imports. Reopen your schedule to
+            update existing trips.
+          </p>
+          <button
+            className="primary"
+            disabled={!custom || !validateOptions(p)}
+            onClick={() => {
+              setValue(p);
+              setCustom(null);
+              say("Preferences saved.");
+            }}
+          >
+            Save preferences
+          </button>
+        </div>
+      </details>
+      {!validateOptions(p) && (
+        <p role="alert">
+          Enter a departure each way, positive minutes up to 180, and a round length up to 45
+          minutes.
+        </p>
+      )}
+      <details className="card">
+        <summary>
+          <Moon size={19} /> Find an RA duty night
+        </summary>
+        <div className="semesterBody">
+          <p>
+            Duty starts at 5 PM. If class runs late, arrive by 5:30 PM. A later ride still needs a
+            different travel plan.
+          </p>
+          {rows.length > 0 && (
+            <p role="status">
+              Suggestions use your saved schedule. Save the preview above to include changes.
+            </p>
+          )}
           <div className="studyFields">
             <label>
               Week starting
@@ -380,74 +484,106 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                 }}
               />
             </label>
-          </div>
-          <div className="actions">
-            <button className="soft" onClick={() => go("Study", today)}>
-              This week
-            </button>
-            <button className="soft" onClick={() => go("Study", add(date, 7))}>
-              Next week
-            </button>
-          </div>
-          {ranked.map((x, i) => (
-            <button
-              key={x.date}
-              className="studyRow"
-              disabled={!!x.reason}
-              onClick={() => {
-                select(x.date);
-                choose("auto");
-              }}
-            >
-              <span>
-                <b>
-                  {day(x.date)} {i === 0 && !x.reason ? " · Best fit" : ""}
-                </b>
-                <small>
-                  {x.reason ||
-                    "5 PM to " +
-                      (x.long ? "5 PM" : "9 AM") +
-                      " next day" +
-                      (x.score > (x.long ? 2 : 0) ? " · Check nearby commitments" : "")}
-                </small>
-              </span>
-            </button>
-          ))}
-          {choice && !choice.reason && (
-            <div className="academicFlow rounded-2xl p-4 bg-[#f6f1fc]">
-              <b>
-                {day(pick)} · 5 PM to {long ? "5 PM" : "9 AM"} next day
-              </b>
-              <p>
-                Friday, Saturday, days off and nights before days off default to 24 hours. Confirm
-                the end time for your roster.
-              </p>
-              <div className="studyFields">
-                <label>
-                  Shift length
-                  <select value={override} onChange={(e) => choose(e.target.value)}>
-                    <option value="auto">Use day rules</option>
-                    <option value="school">School night</option>
-                    <option value="long">24 hours</option>
-                  </select>
-                </label>
-              </div>
-              <p>
-                Office hours 8 to 10 PM. Rounds at 10 PM, 11 PM{long ? " and midnight" : ""} ·{" "}
-                {p.rounds} minutes each. Protect eight hours after your last round.
-              </p>
-              {conflict && <p role="alert">Overlaps {conflict.title}</p>}
-              <button
-                className="primary"
-                disabled={!!conflict || busy || !validateOptions(p)}
-                onClick={book}
-              >
-                Add duty and rounds to Calendar
+            <div className="actions">
+              <button className="soft" onClick={() => go("Study", today)}>
+                This week
+              </button>
+              <button className="soft" onClick={() => go("Study", add(date, 7))}>
+                Next week
               </button>
             </div>
+          </div>
+          {!!booked.length && (
+            <div className="semesterBody">
+              <h3>Already scheduled</h3>
+              {booked.map((x) => (
+                <button
+                  key={x.date}
+                  className="shift savedShift"
+                  onClick={() => go("Calendar", x.date, "Week")}
+                >
+                  <b>{day(x.date)}</b>
+                  <small>{x.reason}</small>
+                  <span>View calendar</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <h3>Available nights</h3>
+          {!available.length && (
+            <p>No open nights in this week. Check your calendar or choose another week.</p>
+          )}
+          {available.map((x, i) => (
+            <div key={x.date}>
+              <button
+                className="shift"
+                aria-expanded={choice?.date === x.date}
+                onClick={() => {
+                  select(pick === x.date ? "" : x.date);
+                  choose("auto");
+                }}
+              >
+                <b>
+                  {day(x.date)} {i === 0 && !x.notes.length && " · Best fit"}
+                </b>
+                <span>{x.long ? "24 hours" : "School night"}</span>
+                <small>5 PM to {x.long ? "5 PM" : "9 AM"} next day</small>
+                {x.notes.map((n, k) => (
+                  <small key={k}>{n}</small>
+                ))}
+                {x.score > (x.long ? 2 : 0) && !x.notes.length && (
+                  <small>Check nearby deadlines or early plans.</small>
+                )}
+              </button>
+              {pick === x.date && (
+                <div className="semesterBody dutyChoice">
+                  <div className="studyFields">
+                    <label>
+                      Shift length
+                      <select value={override} onChange={(e) => choose(e.target.value)}>
+                        <option value="auto">Use day rules</option>
+                        <option value="school">School night</option>
+                        <option value="long">24 hours</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p>
+                    Ends {day(add(pick, 1))} at {long ? "5 PM" : "9 AM"}. Office hours 8 to 10 PM.
+                    Rounds at 10 PM, 11 PM{long ? " and midnight" : ""} · {p.rounds} minutes each.
+                  </p>
+                  {check.reason && <p role="alert">{check.reason}</p>}
+                  <button
+                    className="primary"
+                    disabled={busy || !!check.reason || !validateOptions(p)}
+                    onClick={book}
+                  >
+                    Add duty and rounds to Calendar
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+          {!!blocked.length && (
+            <>
+              <h3>Unavailable</h3>
+              {blocked.map((x) => (
+                <button
+                  className="shift blockedShift"
+                  key={x.date}
+                  onClick={() => go("Calendar", x.date, "Week")}
+                >
+                  <b>{day(x.date)}</b>
+                  <small>{x.reason}</small>
+                  {x.notes.map((n, k) => (
+                    <small key={k}>{n}</small>
+                  ))}
+                  <span>View calendar</span>
+                </button>
+              ))}
+            </>
           )}
         </div>
       </details>
-    </section>
+    </div>
   );
 }

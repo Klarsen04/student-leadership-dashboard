@@ -70,6 +70,25 @@ export function readClasses(text) {
   });
   return validateClasses(classes);
 }
+export const meetingMode = (row) => row.mode ?? (row.days.length ? "scheduled" : "tba");
+
+export function courseDetail(row) {
+  const mode = meetingMode(row);
+  const days = row.days.map((d) => dayNames[d]).join(", ");
+  if (mode === "self-paced") return "Self-paced online · No live meetings";
+  if (mode === "tentative")
+    return [
+      "Tentative",
+      days,
+      row.time ? row.time + " to " + row.end : row.morning ? "Morning, time TBA" : "Time TBA",
+      row.room,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  if (mode === "tba") return "Meeting time to be announced. " + row.room;
+  return row.room;
+}
+
 export function validateClasses(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 30)
     throw Error("Choose a text-based View My Classes PDF or a Leadora semester file.");
@@ -86,7 +105,12 @@ export function validateClasses(rows) {
       x.to > later(x.from, 366) ||
       !Array.isArray(x.days) ||
       !x.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) ||
-      (x.days.length && (!validTime(x.time) || !validTime(x.end) || x.time >= x.end))
+      !["scheduled", "tentative", "self-paced", "tba"].includes(meetingMode(x)) ||
+      (meetingMode(x) === "scheduled" && !x.days.length) ||
+      (["tba", "self-paced"].includes(meetingMode(x)) && x.days.length > 0) ||
+      (x.morning !== undefined && typeof x.morning !== "boolean") ||
+      ((meetingMode(x) === "scheduled" || (meetingMode(x) === "tentative" && (x.time || x.end))) &&
+        (!x.days.length || !validTime(x.time) || !validTime(x.end) || x.time >= x.end))
     )
       throw Error(
         "A course has missing or invalid meeting details. Check the schedule and try again."
@@ -142,6 +166,8 @@ export function semesterPlan(rows, p, courses, items, uuid) {
   if (!validateOptions(p)) throw Error("Review the time and date settings.");
   const added = [],
     created = [],
+    linked = [],
+    updates = [],
     byDate = new Map(),
     warnings = [];
   const add = (event) => {
@@ -172,16 +198,26 @@ export function semesterPlan(rows, p, courses, items, uuid) {
           (norm(c.code) === norm(x.code) || norm(c.title) === norm(x.title))
       );
     const id = found?.id || uuid();
+    linked.push({ ...x, id });
+    const detail = courseDetail(x);
+    // Keep instructor notes and other user-written descriptions.
+    if (
+      found &&
+      found.detail !== detail &&
+      /^(Meeting time to be announced\.|Self-paced online ·|Tentative ·)/.test(found.detail || "")
+    ) {
+      updates.push({ ...found, detail });
+    }
     if (!found)
       created.push({
         id,
         title: x.title,
         code: x.code,
         term: x.term,
-        detail: x.days.length ? x.room : "Meeting time to be announced. " + x.room,
+        detail,
         color: ["purple", "green", "peach", "blue", "pink"][i % 5],
       });
-    if (!x.days.length) continue;
+    if (meetingMode(x) !== "scheduled") continue;
     const series = uuid();
     for (
       let date = x.from;
@@ -247,6 +283,8 @@ export function semesterPlan(rows, p, courses, items, uuid) {
   }
   return {
     courses: created,
+    updates,
+    linked,
     items: added,
     journeys: journeys.sort((a, b) => a.date.localeCompare(b.date)),
     warnings,
@@ -284,42 +322,205 @@ export function dutyEvents(date, long, minutes, uuid) {
     })),
   ];
 }
+const isShift = (x) =>
+  (x.kind === "RA duty" && (!x.tag || ["RA", "Duty shift"].includes(x.tag))) ||
+  (x.kind === "Event" &&
+    x.time === "17:00" &&
+    x.until === later(x.date, 1) &&
+    ["09:00", "17:00"].includes(x.end));
+
+function pretty(time) {
+  const hour = Number(time.slice(0, 2));
+  return (hour % 12 || 12) + time.slice(2) + (hour < 12 ? " AM" : " PM");
+}
+const span = (x) => (x.time ? pretty(x.time) + (x.end ? " to " + pretty(x.end) : "") : "All day");
+
+// One check for both the ranked preview and the final, possibly overridden shift.
+export function checkDuty(date, long, items, now = new Date()) {
+  const next = later(date, 1),
+    begin = date + "T17:00",
+    stop = next + (long ? "T17:00" : "T09:00");
+  const active = items.filter((x) => !x.done && x.date <= next && (x.until || x.date) >= date);
+  const shift = active.find((x) => isShift(x) && x.date === date);
+  const result = { date, long, score: long ? 2 : 0, reason: "", notes: [] };
+  if (shift)
+    return {
+      ...result,
+      booked: true,
+      reason: "Already scheduled · " + span(shift) + (shift.until > date ? " next day" : ""),
+    };
+  if (+new Date(begin) <= +now) return { ...result, reason: "Start time has passed" };
+  const atStart = active.filter(
+    (x) =>
+      x.kind === "Class" &&
+      !x.tentative &&
+      x.date === date &&
+      x.time &&
+      x.time < "17:00" &&
+      x.end &&
+      x.end >= "17:00" &&
+      x.end <= "17:30" &&
+      (!x.until || x.until === date)
+  );
+  let morning = false;
+  for (const x of active) {
+    if (["Task", "Assignment"].includes(x.kind)) {
+      if (x.date === next || (x.date === date && (!x.time || x.time >= "17:00"))) result.score += 5;
+      continue;
+    }
+    const a = x.date + "T" + (x.time || "00:00");
+    const b = (x.until || x.date) + "T" + (x.end || "23:59");
+    if (x.date === next && x.time && x.time < "12:00") morning = true;
+    if (atStart.includes(x)) {
+      result.notes.push("Class ends at " + pretty(x.end) + ". Arrive by 5:30 PM.");
+      result.score += 1;
+      continue;
+    }
+    // Only allow a ride inside the class grace period when it gets the
+    // resident back on time and follows the class on this same day.
+    if (
+      x.tag === "Shuttle" &&
+      x.title === "Shuttle home" &&
+      x.date === date &&
+      (!x.until || x.until === date) &&
+      x.time &&
+      x.end &&
+      x.end > x.time &&
+      x.end <= "17:30" &&
+      atStart.some((c) => c.end <= x.time)
+    ) {
+      result.notes.push("Shuttle returns at " + pretty(x.end) + ".");
+      continue;
+    }
+    if (a >= stop || b <= begin) continue;
+    if (isShift(x))
+      return {
+        ...result,
+        booked: true,
+        reason: "Already scheduled · " + span(x) + " (" + x.date + ")",
+      };
+    const when = span(x) + (x.date === next ? " next day" : "");
+    if (x.tentative) {
+      result.notes.push("Possible class · " + x.title + " · " + when);
+      result.score += 6;
+      continue;
+    }
+    result.reason ||=
+      x.tag === "Shuttle"
+        ? "Shuttle conflict · " + when + ". Check your ride."
+        : "Overlaps " + x.title + " · " + when;
+  }
+  if (items.some((x) => !x.done && isShift(x) && [later(date, -1), next].includes(x.date)))
+    result.reason ||= "Duty on the previous or next day";
+  if (morning) result.score++;
+  return result;
+}
+
 export function rankDuties(start, items, off, now = new Date()) {
   return Array.from({ length: 7 }, (_, i) => {
-    const date = later(start, i),
-      next = later(date, 1),
-      long = longDuty(date, off);
-    const stop = next + (long ? "T17:00" : "T09:00"),
-      begin = date + "T17:00";
-    let morning = false,
-      reason = "",
-      score = long ? 2 : 0;
-    if (+new Date(begin) <= +now) reason = "Already started";
-    const overlaps = items.filter((x) => !x.done && x.date <= next && (x.until || x.date) >= date);
-    for (const x of overlaps) {
-      const deadline = ["Task", "Assignment"].includes(x.kind);
-      if (deadline) {
-        if (x.date === next || (x.date === date && (!x.time || x.time >= "17:00"))) score += 5;
-        continue;
-      }
-      const a = x.date + "T" + (x.time || "00:00");
-      const b = (x.until || x.date) + "T" + (x.end || "23:59");
-      if (a < stop && b > begin) reason ||= "Overlaps " + x.title;
-      if (x.kind === "RA duty" && (!x.tag || x.tag === "Duty shift")) score += 7;
-      if (x.date === next && x.time && x.time < "12:00") morning = true;
-    }
-    if (
-      items.some(
-        (x) =>
-          x.kind === "RA duty" &&
-          (!x.tag || x.tag === "Duty shift") &&
-          (x.date === later(date, -1) || x.date === next)
-      )
-    )
-      reason ||= "Adjacent duty";
-    return { date, long, reason, score: score + (morning ? 1 : 0) };
+    const date = later(start, i);
+    return checkDuty(date, longDuty(date, off), items, now);
   }).sort(
     (a, b) =>
       Number(!!a.reason) - Number(!!b.reason) || a.score - b.score || a.date.localeCompare(b.date)
   );
+}
+
+// Tentative meetings inform duty choices but never create calendar entries or rides.
+export function possibleClasses(start, rows, p) {
+  const out = [];
+  for (const x of rows.filter((x) => meetingMode(x) === "tentative" && x.time && x.end)) {
+    for (let i = 0; i <= 7; i++) {
+      const date = later(start, i);
+      if (
+        date < x.from ||
+        date > x.to ||
+        (p.regularEnd && date > p.regularEnd) ||
+        p.off.includes(date)
+      )
+        continue;
+      if (x.days.includes(p.changes?.[date] ?? dayIndex(date)))
+        out.push({ kind: "Class", title: x.code, date, time: x.time, end: x.end, tentative: true });
+    }
+  }
+  return out;
+}
+
+// Match only future rows created by this importer. Manual events, past
+// meetings and other courses are never removed by a semester update.
+export function reviewSemester(rows, p, courses, items, uuid, today) {
+  const base = semesterPlan(rows, p, courses, items, uuid);
+  const belongs = (x) =>
+    base.linked.some((row) => row.id === x.course && x.title === row.code + " · " + row.title);
+  const prior = items.filter(
+    (x) =>
+      x.date >= today &&
+      !x.source &&
+      x.kind === "Class" &&
+      x.series &&
+      ["Campus", "Online"].includes(x.tag) &&
+      belongs(x)
+  );
+  const result = { ...base, replace: [], remove: [] };
+  if (!prior.length) return result;
+  const affected = new Set(
+    [...prior, ...base.items.filter((x) => x.kind === "Class")].map((x) => x.date)
+  );
+  const otherCampus = new Set(
+    items.filter((x) => x.kind === "Class" && x.tag === "Campus" && !belongs(x)).map((x) => x.date)
+  );
+  const old = new Map(prior.map((x) => [x.id, x]));
+  for (const x of items) {
+    if (
+      x.date >= today &&
+      !x.source &&
+      x.kind === "Event" &&
+      affected.has(x.date) &&
+      !otherCampus.has(x.date) &&
+      ["Shuttle", "Get ready"].includes(x.tag) &&
+      x.detail === "Semester commute · Confirm service before leaving."
+    )
+      old.set(x.id, x);
+  }
+  const plan = semesterPlan(
+    rows,
+    p,
+    courses,
+    items.filter((x) => !old.has(x.id)),
+    uuid
+  );
+  const fresh = [],
+    replace = [];
+  for (const x of plan.items) {
+    if (x.date < today) continue;
+    const found = [...old.values()].find(
+      (y) => y.kind === x.kind && y.date === x.date && y.title === x.title && y.course === x.course
+    );
+    if (!found) {
+      fresh.push(x);
+      continue;
+    }
+    old.delete(found.id);
+    if (
+      found.time !== x.time ||
+      found.end !== x.end ||
+      found.tag !== x.tag ||
+      found.detail !== x.detail
+    )
+      replace.push({ ...found, ...x, id: found.id, series: found.series });
+  }
+  return { ...plan, items: fresh, replace, remove: [...old.values()] };
+}
+
+export function applySemester(data, plan) {
+  const drop = new Set(plan.remove.map((x) => x.id));
+  const changed = new Map(plan.replace.map((x) => [x.id, x]));
+  const revised = new Map(plan.updates.map((x) => [x.id, x]));
+  return {
+    courses: [...data.courses.map((c) => revised.get(c.id) || c), ...plan.courses],
+    items: [
+      ...data.items.filter((x) => !drop.has(x.id)).map((x) => changed.get(x.id) || x),
+      ...plan.items,
+    ],
+  };
 }
