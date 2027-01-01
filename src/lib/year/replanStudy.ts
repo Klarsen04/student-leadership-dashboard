@@ -13,6 +13,10 @@ const hours = z.object({
   to: hour,
   duration: z.number().int().min(1).max(180),
   limit: z.number().int().min(1).max(4),
+  bedtime: hour.optional(),
+  early: z.boolean().optional(),
+  shorten: z.boolean().optional(),
+  lightReview: z.boolean().optional(),
   days: z.array(z.number().int().min(0).max(6)),
 });
 
@@ -85,14 +89,23 @@ export async function replanStudy(
     select: { id: true, title: true, dueDate: true },
   });
   const today = wall(now, zone).date;
+  const assignmentById = new Map(assignments.map((a) => [a.id, a]));
   const targets = tasks
-    .map((t) => ({ id: t.id, title: t.title, kind: "Assignment", ...wall(t.dueDate!, zone, true) }))
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      kind: "Assignment",
+      course: assignmentById.get(t.id)?.course,
+      tag: assignmentById.get(t.id)?.tag,
+      ...wall(t.dueDate!, zone, true),
+    }))
     .filter((x) => x.date >= today);
   if (!targets.length) return result();
   const days = [...new Set(targets.map((x) => x.date))].sort();
   const from = new Date(later(days[0], -8));
   const to = new Date(later(days[days.length - 1], 2));
   const refs = new Map(data.items.filter((x) => x.studyRef).map((x) => [x.id, x.studyRef!]));
+  const duties = new Map(data.items.filter((x) => x.kind === "RA duty").map((x) => [x.id, x]));
   const [settings, events, deadlines] = await Promise.all([
     tx.userData.findMany({
       where: {
@@ -111,7 +124,7 @@ export async function replanStudy(
           { id: { in: [...refs.keys()].filter((id) => ids.has(refs.get(id)!.split("/")[0])) } },
         ],
       },
-      select: { id: true, startTime: true, endTime: true },
+      select: { id: true, startTime: true, endTime: true, role: true },
     }),
     tx.task.findMany({
       where: { userId, dueDate: { gte: from, lt: to }, status: { not: "done" } },
@@ -148,7 +161,8 @@ export async function replanStudy(
       const end = wall(e.endTime, zone);
       return {
         id: e.id,
-        kind: "Event",
+        kind: duties.has(e.id) || e.role === "RA" ? "RA duty" : "Event",
+        tag: duties.get(e.id)?.tag,
         ...wall(e.startTime, zone),
         until: end.date,
         end: end.time,

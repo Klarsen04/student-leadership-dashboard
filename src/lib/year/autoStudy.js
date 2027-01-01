@@ -44,6 +44,37 @@ export function remoteDeadline(value, span, baseline, local) {
 export function studyTargets(before, after) {
   const old = new Map(before.map((x) => [x.id, x]));
   const selected = new Set();
+  const changedBusy = after.filter((x) => {
+    const was = old.get(x.id);
+    return (
+      ["Class", "RA duty", "Event"].includes(x.kind) &&
+      !x.studyRef &&
+      x.startISO &&
+      x.endISO &&
+      (x.startISO !== was?.startISO || x.endISO !== was?.endISO)
+    );
+  });
+  // A new class, shuttle ride or duty can land over an existing auto booking.
+  // Reconsider only affected assignments. Manual and started blocks survive.
+  if (changedBusy.length) {
+    for (const block of after) {
+      if (
+        block.kind !== "Event" ||
+        !block.studyRef ||
+        !block.autoStudy ||
+        Date.parse(block.startISO) <= Date.now()
+      )
+        continue;
+      if (
+        changedBusy.some(
+          (x) =>
+            Date.parse(block.startISO) < Date.parse(x.endISO) + 600000 &&
+            Date.parse(block.endISO) > Date.parse(x.startISO) - 600000
+        )
+      )
+        selected.add(block.studyRef.split("/")[0]);
+    }
+  }
   for (const item of after) {
     const previous = old.get(item.id);
     old.delete(item.id);
@@ -73,7 +104,7 @@ export function planAutomatic(targets, busy, settings, zone, now = new Date()) {
     if (!stamps.has(key)) stamps.set(key, dayjs.tz(key, zone));
     return stamps.get(key);
   }
-  function validSlot(date, from, until) {
+  function validSlot(date, from, until, size) {
     if (date < today) return false;
     const start = at(date, from);
     const end = at(date, until);
@@ -81,7 +112,7 @@ export function planAutomatic(targets, busy, settings, zone, now = new Date()) {
       +start > +now &&
       start.format("HH:mm") === from &&
       end.format("HH:mm") === until &&
-      end.diff(start, "minute") === settings.duration
+      end.diff(start, "minute") === size
     );
   }
   const ordered = [...targets].sort(
@@ -100,8 +131,13 @@ export function planAutomatic(targets, busy, settings, zone, now = new Date()) {
         start,
         targetId: item.id,
         sameDay,
-        validSlot: (date, from, until) =>
-          validSlot(date, from, until) && (!deadline || +at(date, until) <= +deadline - 600000),
+        wakeAfter: (date, time) => {
+          const wake = dayjs(+at(date, time) + 8 * 3600000).tz(zone);
+          return wake.hour() * 60 + wake.minute();
+        },
+        validSlot: (date, from, until, size) =>
+          validSlot(date, from, until, size) &&
+          (!deadline || +at(date, until) <= +deadline - 600000),
       },
       now
     );
