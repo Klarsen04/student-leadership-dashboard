@@ -39,6 +39,25 @@ export function isOverdue(task: { status: string; dueDate?: string | null }, now
   return task.status !== "done" && !!task.dueDate && deadline(task.dueDate).getTime() < now;
 }
 
+type BoardTask = { dueDate?: string | null; status: string };
+
+export function onTaskBoard(task: BoardTask, day: string, today: string, now = Date.now()) {
+  return !task.dueDate || taskDay(task.dueDate) === day || (day === today && isOverdue(task, now));
+}
+
+// Retain the checklist under its parent, but give a dated item a card of
+// its own when its parent is absent from the board opened by a deep link.
+export function showTaskCard(
+  task: BoardTask,
+  parent: BoardTask | undefined,
+  day: string,
+  today: string,
+  now = Date.now()
+) {
+  if (!onTaskBoard(task, day, today, now)) return false;
+  return !parent || (!!task.dueDate && !onTaskBoard(parent, day, today, now));
+}
+
 export function taskInstant(day: string, time: string) {
   if (!day || !time) return day;
   const iso = new Date(day + "T" + time).toISOString();

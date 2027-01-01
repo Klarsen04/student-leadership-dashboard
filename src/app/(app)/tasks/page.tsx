@@ -2,7 +2,7 @@
 import { allTasks as loadAllTasks } from "@/lib/year/allTasks";
 
 import Link from "next/link";
-import { dayKey, isOverdue, taskDay, taskTime, taskInstant, validDay, taskHref, taskCalendarHref } from "@/lib/schedule";
+import { dayKey, isOverdue, taskDay, taskTime, taskInstant, validDay, taskHref, taskCalendarHref, showTaskCard } from "@/lib/schedule";
 import { useScheduleRefresh, scheduleChanged } from "@/lib/useScheduleRefresh";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useEffect, useState, useRef, useCallback } from "react";
@@ -191,12 +191,9 @@ export default function TasksPage() {
   }, {});
 
   const overdueCount = tasks.filter((t) => !nested(t) && isOverdue(t)).length;
-  const dayTasks = tasks.filter((t) => {
-    if (nested(t)) return false;
-    if (!t.dueDate) return true;
-    // Keep overdue work in its regular column on both Today and its due date.
-    return taskDay(t.dueDate) === selectedDateStr || (selectedDateStr === today && isOverdue(t));
-  });
+  const dayTasks = tasks.filter((t) =>
+    showTaskCard(t, t.parentTaskId && nested(t) ? byId.get(t.parentTaskId) : undefined, selectedDateStr, today)
+  );
 
   const todoTasks = dayTasks.filter((t) => t.status === "todo");
   const inProgressTasks = dayTasks.filter((t) => t.status === "in_progress");
@@ -870,13 +867,26 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
             </div>
             {subtasks.map((st) => {
               const stDone = st.status === "done";
+              const href = taskCalendarHref(st);
               return (
                 <div key={st.id} className="flex items-center gap-1.5 group/sub">
                   <button onClick={() => onStatusChange(st, stDone ? "todo" : "done")} aria-label={`${stDone ? "Reopen" : "Complete"} ${st.title}`} className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${stDone ? "border-transparent bg-green-500 text-white" : "border-black/25 hover:border-black/50"}`}>
                     {stDone && <Check className="w-2.5 h-2.5" />}
                   </button>
-                  <span className={`text-xs flex-1 truncate ${stDone ? "line-through text-black/35" : "text-black/70"}`}>{st.title}</span>
-                  <button onClick={() => onDelete(st)} aria-label={`Delete ${st.title}`} className="w-5 h-5 flex items-center justify-center rounded-full text-black/30 hover:text-red-500 opacity-0 group-hover/sub:opacity-100 transition-opacity"><Trash2 className="w-3 h-3" /></button>
+                  <button id={"task-title-" + st.id} onClick={() => onEdit(st)}
+                    className={`text-sm text-left flex-1 min-w-0 min-h-11 [overflow-wrap:anywhere] rounded-md focus:ring-2 focus:ring-violet-600 ${stDone ? "line-through text-black/60" : "text-black/80"}`}>
+                    {st.title}
+                    {st.dueDate && task.dueDate && taskDay(st.dueDate) !== taskDay(task.dueDate) && (
+                      <span className="block text-xs text-violet-800">{taskDay(st.dueDate)}</span>
+                    )}
+                  </button>
+                  {href && (
+                    <Link prefetch={false} draggable={false} href={href} aria-label={"Open " + st.title + " in Calendar"}
+                      className="grid size-11 shrink-0 place-items-center rounded-lg text-violet-800 hover:bg-violet-50 focus-visible:ring-2 focus-visible:ring-violet-600">
+                      <CalendarDays aria-hidden="true" className="size-4" />
+                    </Link>
+                  )}
+                  <button onClick={() => onDelete(st)} aria-label={`Delete ${st.title}`} className="w-5 h-5 flex items-center justify-center rounded-full text-black/30 hover:text-red-500 [@media(hover:hover)]:opacity-0 group-hover/sub:opacity-100 group-focus-within/sub:opacity-100 transition-opacity"><Trash2 className="w-3 h-3" /></button>
                 </div>
               );
             })}
@@ -884,11 +894,11 @@ function TaskCard({ task, accent, onStatusChange, onDelete, onPriorityChange, on
         )}
         {addingSub ? (
           <form onSubmit={(e) => { e.preventDefault(); onAddSubtask(task, subInput); setSubInput(""); setAddingSub(false); }} className="flex items-center gap-1.5 pt-0.5">
-            <Input autoFocus value={subInput} onChange={(e) => setSubInput(e.target.value)} placeholder="Subtask..." className="h-7 text-xs bg-white border-black/10 text-black placeholder:text-black/40" onBlur={() => { if (!subInput) setAddingSub(false); }} />
-            <Button size="sm" type="submit" className="h-7 px-1.5" disabled={!subInput.trim()}><Plus className="w-3 h-3" /></Button>
+            <Input aria-label={"New subtask for " + task.title} autoFocus value={subInput} onChange={(e) => setSubInput(e.target.value)} placeholder="Subtask..." className="h-7 text-xs bg-white border-black/10 text-black placeholder:text-black/40" onBlur={() => { if (!subInput) setAddingSub(false); }} />
+            <Button aria-label="Add subtask" size="sm" type="submit" className="h-9 px-2" disabled={!subInput.trim()}><Plus className="w-3 h-3" /></Button>
           </form>
         ) : (
-          <button onClick={() => setAddingSub(true)} className={`flex items-center gap-1 text-[11px] text-black/35 hover:text-black/60 transition-all ${subtasks.length === 0 ? "opacity-0 group-hover:opacity-100" : "pt-0.5"}`}><Plus className="w-3 h-3" /> Subtask</button>
+          <button onClick={() => setAddingSub(true)} className={`flex items-center gap-1 text-[11px] text-black/35 hover:text-black/60 transition-all ${subtasks.length === 0 ? "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" : "pt-0.5"}`}><Plus className="w-3 h-3" /> Subtask</button>
         )}
       </div>
     </motion.div>
