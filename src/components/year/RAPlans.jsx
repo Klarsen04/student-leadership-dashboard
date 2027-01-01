@@ -30,7 +30,20 @@ function Flyer({ url, title }) {
 function PlanCard({ plan, data, items, locked, today, save, edit }) {
   const title = planTitle(plan);
   const note = data.notes.find((n) => n.title === title);
-  const dates = newDates(plan.items, items);
+  const matching = (item) => data.items.filter((row) =>
+    row.kind === item.kind && row.tag === item.tag &&
+    row.title.trim().toLowerCase() === item.title.trim().toLowerCase());
+  const savedRows = plan.items.flatMap((item) => {
+    const rows = matching(item);
+    const exact = rows.filter((row) => row.date === item.date);
+    return exact.length === 1 ? exact : rows.length === 1 ? rows : [];
+  });
+  const savedIds = new Set(savedRows.map((row) => row.id));
+  const dates = newDates(plan.items.filter((item) => !matching(item).length), items);
+  async function removeDates(ids) {
+    if (locked || !window.confirm("Remove selected entries from your calendar? Your proposal will be kept.")) return;
+    await save({ items: data.items.filter((row) => !ids.has(row.id)) }, "Calendar entries removed");
+  }
   const program = plan.items.find((item) => item.tag === "Program");
   const matches =
     program && plan.flyer
@@ -38,7 +51,7 @@ function PlanCard({ plan, data, items, locked, today, save, edit }) {
           (item) =>
             item.kind === "RA duty" &&
             item.tag === "Program" &&
-            item.date === program.date &&
+            
             item.title.trim().toLowerCase() === program.title.toLowerCase(),
         )
       : [];
@@ -128,8 +141,22 @@ function PlanCard({ plan, data, items, locked, today, save, edit }) {
         <form onSubmit={addDates}>
           <fieldset disabled={locked}>
             <legend>Optional calendar entries · local time</legend>
-            {plan.items.length > dates.length && (
-              <p>Matching dates already in your planner are skipped.</p>
+            {savedIds.size > 0 && (
+              <div>
+                <p>Added to your calendar</p>
+                {data.items.filter((row) => savedIds.has(row.id)).map((row) => (
+                  <div className="row wrap" key={row.id}>
+                    <span>{fmt(row.date, { dateStyle: "medium" })} · {row.title}
+                      {row.time && " · " + hm(row.time) + " – " + hm(row.end)}</span>
+                    <button type="button" className="soft" onClick={() => edit(row.kind, row)}>Edit</button>
+                    <button type="button" className="textBtn" onClick={() => removeDates(new Set([row.id]))}>Remove</button>
+                  </div>
+                ))}
+                <button type="button" className="soft" onClick={() => removeDates(savedIds)}>Remove all dates</button>
+              </div>
+            )}
+            {plan.items.some((item) => matching(item).length > 1) && (
+              <p>Multiple matching entries exist. Manage ambiguous matches in your calendar.</p>
             )}
             {dates.map((item) => (
               <label key={item.date + item.title}>
