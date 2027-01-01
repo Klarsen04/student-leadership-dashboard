@@ -1,6 +1,7 @@
 "use client";
 import "./year.css";
 import dynamic from "next/dynamic";
+const Semester = dynamic(() => import("@/components/year/Semester"));
 const Study = dynamic(() => import("@/components/year/Study"));
 const NotionImport = dynamic(() => import("@/components/year/NotionImport"));
 import { serializeItem, mergeLinks } from "@/lib/year/links";
@@ -1467,7 +1468,10 @@ export default function Home() {
             ) : page === "Calendar" ? (
               calendar()
             ) : page === "Study" ? (
-              <Study {...{ items, data, date, today, busy, go, save, edit }} ready={classesReady} />
+              <div className="academicFlow">
+                <Semester {...{ items, data, date, today, busy, go, save }} ready={ready && classesReady} />
+                <Study {...{ items, data, date, today, busy, go, save, edit }} ready={classesReady} />
+              </div>
             ) : page === "Notion" ? (
               <NotionImport
                 {...{ items, data, busy, go, save }}
