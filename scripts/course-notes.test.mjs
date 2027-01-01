@@ -76,3 +76,18 @@ test("editing, moving and reloading notes never duplicates them", () => {
   assert.throws(() => saveCourseNote([], { ...note, body: " " }), /attach/);
   assert.throws(() => saveCourseNote(one, { ...note, body: "à".repeat(730000) }), /full/);
 });
+
+test("a retained Notion label cannot recreate an active folder after course deletion", () => {
+  const orphan = { ...assignment, course: "" };
+  const [hidden] = groupCourses([], [orphan], []);
+  assert.equal(hidden.archived, true);
+  assert.equal(hidden.unlinked, true);
+  assert.deepEqual(hidden.entries, [orphan]);
+  const retained = { ...note, course: hidden.id, slot: 7 };
+  const [found] = groupCourses([], [orphan], [retained], "command");
+  assert.equal(found.notes[0].slot, 7);
+  const restored = groupCourses([cs], [orphan], [retained]);
+  assert.deepEqual(restored.filter((g) => !g.archived).map((g) => g.id), [cs.id]);
+  assert.equal(restored[0].entries[0].id, assignment.id);
+  assert.equal(restored[1].notes[0].slot, 7);
+});
