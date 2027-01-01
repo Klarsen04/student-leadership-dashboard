@@ -78,3 +78,14 @@ test("clean up forgotten edits without reading a different account's drafts", ()
   );
   assert.deepEqual([...rows.keys()], [another, open]);
 });
+
+test("RA flyers survive draft restore without invalidating pre-flyer drafts", () => {
+  const item = { id: "shift", title: "Program" };
+  assert.equal(draftSource(item), JSON.stringify(["Program", ...Array(13).fill(""), false]));
+  const form = new FormData();
+  const flyer = "https://canva.link/example";
+  form.set("flyer", flyer);
+  const draft = snapshot(form, [], draftSource(item));
+  assert.equal(readDraft(storage(JSON.stringify(draft)), "key").values.flyer, flyer);
+  assert.notEqual(draft.source, draftSource({ ...item, flyer }));
+});

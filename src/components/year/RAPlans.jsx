@@ -2,128 +2,294 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { newDates, planLimit, planTitle, readPlans } from "@/lib/year/raPlans";
+import {
+  isCanvaFlyer,
+  newDates,
+  planLimit,
+  planTitle,
+  proposalNote,
+  readPlans,
+} from "@/lib/year/raPlans";
+import { galleryFile } from "@/lib/year/raGallery";
 import { fmt, hm, uid } from "@/lib/year/planner";
 
-export default function RAPlans({ data, items, busy, today, save, edit }) {
-  const [plans, setPlans] = useState([]);
+function Flyer({ url, title }) {
+  return isCanvaFlyer(url) ? (
+    <a
+      className="textBtn"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={"Open flyer in Canva for " + title}
+    >
+      Open flyer in Canva ↗
+    </a>
+  ) : null;
+}
+
+function PlanCard({ plan, data, items, locked, today, save, edit }) {
+  const title = planTitle(plan);
+  const note = data.notes.find((n) => n.title === title);
+  const dates = newDates(plan.items, items);
+  const program = plan.items.find((item) => item.tag === "Program");
+  const matches =
+    program && plan.flyer
+      ? data.items.filter(
+          (item) =>
+            item.kind === "RA duty" &&
+            item.tag === "Program" &&
+            item.date === program.date &&
+            item.title.trim().toLowerCase() === program.title.toLowerCase(),
+        )
+      : [];
+  const existing = matches.length === 1 ? matches[0] : null;
+
+  function attach(collection, record) {
+    const updated = data[collection].map((row) =>
+      row.id === record.id ? { ...row, flyer: plan.flyer } : row,
+    );
+    return save({ [collection]: updated }, "Flyer attached");
+  }
+
+  async function addDates(event) {
+    event.preventDefault();
+    if (locked) return;
+    const form = event.currentTarget;
+    const selected = new FormData(form);
+    const additions = dates
+      .filter((item) => selected.has(item.date + item.title))
+      .map((item) => ({ ...item, id: uid(), done: false }));
+    if (!additions.length) {
+      form.querySelector("input")?.focus();
+      return;
+    }
+    if (await save({ items: [...additions, ...data.items] }, "Selected dates added")) form.reset();
+  }
+
+  return (
+    <details className="raPlanCard">
+      <summary>
+        <span>
+          {plan.alternate && "Option · "}
+          {plan.type} · {plan.title}
+        </span>
+        {program && (
+          <small>
+            {fmt(program.date)} · {hm(program.time)} – {hm(program.end)}
+          </small>
+        )}
+        {plan.image && (
+          <Image
+            unoptimized
+            width={plan.type === "Board" ? 1450 : 393}
+            height={plan.type === "Board" ? 720 : 509}
+            src={"data:image/jpeg;base64," + plan.image}
+            alt={plan.title + (plan.type === "Board" ? " board and door" : " flyer")}
+          />
+        )}
+      </summary>
+      <Flyer url={plan.flyer} title={plan.title} />
+      <p style={{ whiteSpace: "pre-line" }}>{plan.detail}</p>
+      <div className="actions">
+        {note ? (
+          <>
+            <button className="soft" onClick={() => edit("Note", note)}>
+              Open saved note
+            </button>
+            {plan.flyer && !note.flyer && (
+              <button className="soft" disabled={locked} onClick={() => attach("notes", note)}>
+                Attach flyer to saved note
+              </button>
+            )}
+          </>
+        ) : (
+          <button
+            className="primary"
+            disabled={locked}
+            onClick={() =>
+              save(
+                {
+                  notes: [proposalNote(plan, uid(), today), ...data.notes],
+                },
+                "Proposal saved in Notes",
+              )
+            }
+          >
+            Save proposal to Notes
+          </button>
+        )}
+        {existing && !existing.flyer && (
+          <button className="soft" disabled={locked} onClick={() => attach("items", existing)}>
+            Attach flyer to existing event
+          </button>
+        )}
+      </div>
+      {plan.items.length > 0 && (
+        <form onSubmit={addDates}>
+          <fieldset disabled={locked}>
+            <legend>Optional calendar entries · local time</legend>
+            {plan.items.length > dates.length && (
+              <p>Matching dates already in your planner are skipped.</p>
+            )}
+            {dates.map((item) => (
+              <label key={item.date + item.title}>
+                <input type="checkbox" name={item.date + item.title} />
+                <span>
+                  {fmt(item.date, { dateStyle: "medium" })} ·{" "}
+                  {item.time ? "Program " + hm(item.time) + " to " + hm(item.end) : item.title}
+                </span>
+              </label>
+            ))}
+            {dates.length > 0 && <button className="soft">Add checked dates</button>}
+          </fieldset>
+        </form>
+      )}
+    </details>
+  );
+}
+
+export default function RAPlans({ owner, data, busy, ...props }) {
+  const [preview, setPreview] = useState(null);
+  const [kept, setKept] = useState(null);
+  const [started, setStarted] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
   const locked = reading || busy;
   const saved = data.notes.filter((n) => /^RA (Program|Board) · /.test(n.title));
 
-  async function choose(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
+  async function openFile(file) {
+    if (file.size > planLimit) throw new Error("Choose a plan file under 6 MB.");
+    setPreview({ id: uid(), file, plans: readPlans(await file.text()) });
+  }
+
+  async function load(action, file) {
     setReading(true);
     setError("");
-    setPlans([]);
     try {
-      if (file.size > planLimit) throw new Error("Choose a plan file under 6 MB.");
-      setPlans(readPlans(await file.text()));
+      if (action === "preview") {
+        setPreview(null);
+        await openFile(file);
+      } else if (action === "read") {
+        const previous = await galleryFile(owner, "read");
+        if (previous) {
+          setKept(previous);
+          await openFile(previous);
+        }
+      } else {
+        await galleryFile(owner, action, file);
+        setKept(action === "forget" ? null : file);
+      }
     } catch (e) {
-      setError(e.message || "Could not read this file.");
+      setError(
+        action === "preview"
+          ? e.message
+          : "Device storage unavailable. You can still preview a file.",
+      );
     } finally {
       setReading(false);
     }
   }
 
   return (
-    <details className="raPlans">
+    <details
+      className="raPlans"
+      onToggle={(e) => {
+        if (e.target === e.currentTarget && e.currentTarget.open && !started && owner) {
+          setStarted(true);
+          load("read");
+        }
+      }}
+    >
       <summary>Boards &amp; programs · {saved.length} saved</summary>
       <p>
-        Preview a Leadora RA plans JSON file here. Pictures stay on this device.
-        Save a proposal to Notes or add dates separately. Check your schedule first.
+        Open a Leadora RA plans file to browse. Expand a design to see its proposal. Save proposals
+        or check program dates to keep their Canva links in your planner.
       </p>
       <label>
         Choose a plan file
-        <input type="file" accept=".json,application/json" disabled={locked} onChange={choose} />
+        <input
+          type="file"
+          accept=".json,application/json"
+          disabled={locked}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) load("preview", file);
+          }}
+        />
       </label>
       {error && <p role="alert">{error}</p>}
       <div role="status">
-        {reading ? "Reading file…" : plans.length > 0 && plans.length + " plans to review"}
-      </div>
-      {plans.length > 0 && (
-        <button className="soft" disabled={locked} onClick={() => setPlans([])}>
-          Close preview
-        </button>
-      )}
-      {plans.map((plan, index) => {
-        const title = planTitle(plan);
-        const note = saved.find((n) => n.title === title);
-        const dates = newDates(plan.items, items);
-        return (
-          <details key={index}>
-            <summary>{plan.alternate && "Option · "}{plan.type} · {plan.title}</summary>
-            {plan.image && (
-              <Image
-                unoptimized
-                width={800}
-                height={560}
-                src={"data:image/jpeg;base64," + plan.image}
-                alt={plan.title + " layout"}
-              />
+        {reading ? (
+          "Loading gallery…"
+        ) : (
+          <>
+            {preview && (
+              <p>
+                {preview.file.name} · {preview.plans.length} designs
+              </p>
             )}
-            <p style={{ whiteSpace: "pre-line" }}>{plan.detail}</p>
-            {note ? (
-              <button className="soft" onClick={() => edit("Note", note)}>Open saved note</button>
-            ) : (
-              <button
-                className="primary"
-                disabled={locked}
-                onClick={() => save({
-                  notes: [{ title, detail: plan.detail, id: uid(), date: today }, ...data.notes],
-                }, "Proposal saved in Notes")}
-              >
-                Save proposal to Notes
+            {kept && <p>Kept on this device · {kept.name}</p>}
+          </>
+        )}
+      </div>
+      {(preview || kept) && (
+        <>
+          <p>
+            Pictures stay on this device. On a trusted device, keep one file here for next time.
+          </p>
+          <div className="actions">
+            {owner && preview && preview.file !== kept && (
+              <button className="soft" disabled={locked} onClick={() => load("keep", preview.file)}>
+                {kept ? "Replace kept gallery" : "Keep gallery on this device"}
               </button>
             )}
-            {plan.items.length > 0 && (
-              <form
-                onSubmit={async (event) => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const selected = new FormData(form);
-                  const additions = dates
-                    .filter((item) => selected.has(item.date + item.title))
-                    .map((item) => ({ ...item, id: uid(), done: false }));
-                  if (locked) return;
-                  if (!additions.length) {
-                    form.querySelector("input")?.focus();
-                    return;
-                  }
-                  if (await save({ items: [...additions, ...data.items] }, "Selected dates added")) {
-                    form.reset();
-                  }
-                }}
-              >
-                <fieldset disabled={locked}>
-                  <legend>Optional calendar entries · local time</legend>
-                  {plan.items.length > dates.length && <p>Matching dates already in your planner are skipped.</p>}
-                  {dates.map((item) => (
-                    <label key={item.date + item.title}>
-                      <input type="checkbox" name={item.date + item.title} />
-                      <span>
-                        {fmt(item.date, { dateStyle: "medium" })} ·{" "}
-                        {item.time ? "Program " + hm(item.time) + " to " + hm(item.end) : item.title}
-                      </span>
-                    </label>
-                  ))}
-                  {dates.length > 0 && <button className="soft">Add checked dates</button>}
-                </fieldset>
-              </form>
+            {kept && preview?.file !== kept && (
+              <button className="soft" disabled={locked} onClick={() => load("preview", kept)}>
+                Reopen kept gallery
+              </button>
             )}
-          </details>
-        );
-      })}
+            {kept && (
+              <button className="textBtn" disabled={locked} onClick={() => load("forget")}>
+                Forget kept file
+              </button>
+            )}
+            {preview && (
+              <button className="textBtn" disabled={locked} onClick={() => setPreview(null)}>
+                Close preview
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {preview &&
+        ["Program", "Board"].map((type) => {
+          const group = preview.plans.filter((plan) => plan.type === type);
+          return (
+            group.length > 0 && (
+              <section className="raGallery" key={preview.id + type}>
+                <h3>
+                  {type === "Program" ? "Programs" : "Boards & doors"} · {group.length}
+                </h3>
+                <div className="raPlanGrid">
+                  {group.map((plan, index) => (
+                    <PlanCard key={index + plan.title} {...{ plan, data, locked, ...props }} />
+                  ))}
+                </div>
+              </section>
+            )
+          );
+        })}
       {saved.length > 0 && (
         <details>
           <summary>Saved proposals</summary>
           {saved.map((note) => (
-            <button className="textBtn" key={note.id} onClick={() => edit("Note", note)}>
-              {note.title}
-            </button>
+            <div className="row wrap" key={note.id}>
+              <button className="textBtn" onClick={() => props.edit("Note", note)}>
+                {note.title}
+              </button>
+              <Flyer url={note.flyer} title={note.title} />
+            </div>
           ))}
         </details>
       )}

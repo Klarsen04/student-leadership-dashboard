@@ -1,6 +1,15 @@
 # RA board and program files
 
-Open Year > RA duties > Boards & programs. Choose a local JSON file and expand a proposal. Saving a proposal adds its title and description to Notes. To add a calendar entry, check its date and choose Add checked dates. These are independent actions. Preview pictures are local to the open panel. Reopen the file to see them again.
+Open **Year → RA duties → Boards & programs** and choose a Leadora RA plans JSON file. Browse the program flyers and board layouts, then expand a design to read the proposal. Opening the file leaves Notes and Calendar unchanged.
+
+- **Keep gallery on this device** remembers one whole file for this account in this browser. Only use it on a trusted device. To clear that copy, choose **Forget kept file**. Closing the preview hides the current gallery. Neither action removes saved notes or events.
+- **Save proposal to Notes** saves the title, description and optional Canva link. To schedule a program or reminder, check its date and choose **Add checked dates**. An undated backup can stay in Notes.
+- Program events keep the Canva link. Tasks and calendar file exports omit the flyer field. For a previous import without a link, attach the flyer to the saved note or a single matching program. This preserves your text and dates. Open the note or RA entry to change or clear its flyer link.
+- Images stay on your device. Open the same JSON on another device to browse the pictures there. Saved program and note links follow the planner across devices. The gallery shows the preview from the file. Open Canva to see later design changes.
+
+## Flyer links
+
+A Program can include an optional `flyer` field with an HTTPS Canva design URL of up to 1,000 characters. Supported links include Canva design URLs, /d/ links and canva.link short links. Use a private design link and check its sharing permissions. Saving a URL does not change access in Canva.
 
 ## Example
 
