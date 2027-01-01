@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { BookOpen, CalendarPlus, FileUp, GraduationCap } from "lucide-react";
 import { fmt, hm, uid, add } from "@/lib/year/planner";
 import { suggestStudy, studySettings } from "@/lib/year/study";
@@ -8,23 +8,47 @@ import { useSyncedSetting } from "@/lib/synced-setting";
 const stamp = (x) => [x.studyRef, x.date, x.time, x.end].join("|");
 const day = (d) => fmt(d, { weekday: "short", month: "short", day: "numeric" });
 export default function Study({ items, data, date, today, busy, save, go, edit, ready }) {
-  const { value: p, setValue, hydrated } = useSyncedSetting(studySettings);
+  const { value: prefs, setValue, hydrated } = useSyncedSetting(studySettings);
+  const p = useMemo(() => ({ ...studySettings.fallback, ...prefs }), [prefs]);
+  const [rescue, preview] = useState(false);
+  const [now, tick] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => tick(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [skip, skipSet] = useState([]);
   const set = (change) => {
     skipSet([]);
     setValue({ ...p, ...change });
   };
-  const result = useMemo(() => suggestStudy(items, { ...p, start: date }), [p, items, date]);
+  const config = useMemo(
+    () => ({
+      ...p,
+      start: date,
+      today,
+      ...(rescue ? { shorten: true, early: true, compact: true, sameDay: true } : {}),
+    }),
+    [p, date, today, rescue]
+  );
+  const result = useMemo(() => suggestStudy(items, config, now), [config, items, now]);
   const selected = result.proposals.filter((x) => !skip.includes(stamp(x)));
   const saved = items
     .filter((x) => x.studyRef && x.date >= date && x.date <= add(date, 6))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const [h, m] = p.from.split(":").map(Number),
     [endH, endM] = p.to.split(":").map(Number);
-  const invalid = !p.days.length || !p.from || !p.to || (endH - h) * 60 + endM - m < p.duration;
+  const invalid =
+    !p.days.length ||
+    !p.from ||
+    !p.to ||
+    (endH - h) * 60 + endM - m < (config.shorten ? Math.min(25, p.duration) : p.duration);
   async function publish() {
-    const check = suggestStudy(items, { ...p, start: date }).proposals;
-    if (!selected.every((x) => check.some((y) => stamp(x) === stamp(y)))) return set({});
+    const check = suggestStudy(items, config).proposals;
+    if (!selected.every((x) => check.some((y) => stamp(x) === stamp(y)))) {
+      tick(new Date());
+      skipSet([]);
+      return;
+    }
     if (
       await save(
         { items: [...data.items, ...selected.map((x) => ({ ...x, id: uid() }))] },
@@ -134,16 +158,75 @@ export default function Study({ items, data, date, today, busy, save, go, edit, 
             </button>
           ))}
         </div>
+        <details className="studyLimits">
+          <summary>Sleep, short sessions and RA duty</summary>
+          <label>
+            Bedtime
+            <input
+              type="time"
+              value={p.bedtime}
+              onChange={(e) => e.target.value && set({ bedtime: e.target.value })}
+            />
+          </label>
+          <p>
+            Eight hours reserved from {hm(p.bedtime)}. After late rounds, morning study starts no
+            earlier than 7:30 AM, or 8:30 AM after midnight rounds.
+          </p>
+          {[
+            ["early", "Look up to seven days ahead for a free day"],
+            ["shorten", "Try 25 minutes when a full session won’t fit"],
+            ["lightReview", "Allow one short test review during RA office hours"],
+          ].map(([key, text]) => (
+            <label className="studyRow" key={key}>
+              <input
+                type="checkbox"
+                checked={!!p[key]}
+                onChange={(e) => set({ [key]: e.target.checked })}
+              />
+              <span>{text}</span>
+            </label>
+          ))}
+          <p>
+            Office reviews are interruptible, at most 25 minutes between 8:10 and 9:50 PM, within
+            your free hours. The rest of an overnight duty stays blocked.
+          </p>
+        </details>
         <p>
-          Leadora leaves a 10-minute gap around calendar events, RA shifts and timed deadlines. It
-          reserves one hour for tests with no end time. Suggestions refresh as your calendar
-          changes.
+          Sessions leave a 10-minute buffer around commitments and deadlines. These settings apply
+          to suggestions and new automatic bookings.
         </p>
       </section>
       <section className="card">
         <h3>
           {day(date)} – {day(add(date, 6))}
         </h3>
+        <div className="actions">
+          <button
+            className="soft"
+            aria-pressed={rescue}
+            onClick={() => {
+              preview(!rescue);
+              skipSet([]);
+            }}
+          >
+            {rescue ? "Restore regular plan" : "Preview a lighter week"}
+          </button>
+          {date > today && (
+            <button
+              className="soft"
+              onClick={() => go("Study", add(date, -7) < today ? today : add(date, -7))}
+            >
+              Look earlier
+            </button>
+          )}
+        </div>
+        {rescue && (
+          <p role="status">
+            Preview only. Try 25-minute gaps and combine stages into a single focused session when
+            needed. Due-day work must finish before the deadline. Sleep, duty and daily limits stay
+            protected.
+          </p>
+        )}
         {invalid ? (
           <p role="alert">Choose a day and a time window long enough for a study session.</p>
         ) : (
@@ -179,13 +262,44 @@ export default function Study({ items, data, date, today, busy, save, go, edit, 
                     : "No study sessions fall in this week. Add a class time or an upcoming deadline, or choose the week before a test. For a syllabus, save the deadlines you want to use first."}
               </p>
             )}
-            {result.missed.length > 0 && (
-              <p role="status">
-                Couldn’t fit {result.missed.length}{" "}
-                {result.missed.length === 1 ? "session" : "sessions"} for{" "}
-                {[...new Set(result.missed)].slice(0, 4).join(", ")}. Try an earlier week, more
-                available days or shorter sessions.
-              </p>
+            {result.issues.length > 0 && (
+              <section aria-label="Work needing attention">
+                <h3>Needs a decision</h3>
+                {result.issues.map(({ item, count, booked }) => {
+                  const late =
+                    item.date < today ||
+                    (item.date === today &&
+                      item.time &&
+                      new Date(item.date + "T" + item.time) <= now);
+                  const offered = result.proposals.filter((x) =>
+                    x.studyRef.startsWith(item.id + "/")
+                  ).length;
+                  return (
+                    <div className="studyRow" key={item.id}>
+                      <span>
+                        <b>{item.title}</b>
+                        <small>
+                          {day(item.date)} {hm(item.time)} · {booked} booked · {offered} suggested
+                        </small>
+                        <small>
+                          {late
+                            ? "The deadline has passed. Check the deadline or mark finished work done."
+                            : count +
+                              " more " +
+                              (count === 1 ? "session needs" : "sessions need") +
+                              " room. " +
+                              (rescue
+                                ? "Try a wider window or review the deadline."
+                                : "Preview a lighter week or widen the hours above.")}
+                        </small>
+                        <button className="textBtn" onClick={() => edit(item.kind, item)}>
+                          Review {item.kind.toLowerCase()}
+                        </button>
+                      </span>
+                    </div>
+                  );
+                })}
+              </section>
             )}
             {result.proposals.length > 0 && (
               <button className="primary" disabled={!selected.length || busy} onClick={publish}>
@@ -204,7 +318,7 @@ export default function Study({ items, data, date, today, busy, save, go, edit, 
             <h3>Already scheduled</h3>
             {saved.map((x) => (
               <button className="studyRow" key={x.id} onClick={() => edit("Event", x)}>
-                {day(x.date)} · {hm(x.time)} · {x.title}
+                {day(x.date)} · {hm(x.time)} to {hm(x.end)} · {x.title}
                 {x.autoStudy && <small>Automatic · Notion</small>}
               </button>
             ))}
