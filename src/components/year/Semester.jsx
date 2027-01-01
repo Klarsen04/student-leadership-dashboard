@@ -16,6 +16,8 @@ import {
   validateOptions,
   possibleClasses,
 } from "@/lib/year/semester";
+import { dutySettings } from "@/lib/year/dutyPlan";
+import DutyPlan from "./DutyPlan";
 import MeetingEditor from "./MeetingEditor";
 import "./semester.css";
 
@@ -65,6 +67,7 @@ function Departures({ name, value, change }) {
 
 export default function Semester({ items, data, date, today, busy, go, save, ready }) {
   const { value: saved, setValue, hydrated } = useSyncedSetting(semesterSettings);
+  const { value: dutyRange } = useSyncedSetting(dutySettings);
   const [rows, setRows] = useState([]);
   const [custom, setCustom] = useState(null);
   const p = custom || saved;
@@ -92,7 +95,10 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
       return { error: e.message };
     }
   }, [rows, p, data.courses, items, today]);
-  const existing = (saved.meetings || []).filter((x) => data.courses.some((c) => c.id === x.id));
+  const existing = useMemo(
+    () => (saved.meetings || []).filter((x) => data.courses.some((c) => c.id === x.id)),
+    [saved.meetings, data.courses]
+  );
   const changed =
     !!plan &&
     plan.courses.length +
@@ -103,7 +109,11 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
       0;
   const replacing = plan && (plan.replace.length > 0 || plan.remove.length > 0);
   const dutyItems = [...items, ...possibleClasses(date, existing, p)];
-  const ranked = rankDuties(date, dutyItems, p.off);
+  const ranked = rankDuties(date, dutyItems, p.off).map((x) =>
+    !x.booked && x.date < dutyRange.start
+      ? { ...x, reason: "Before the first duty date" }
+      : x
+  );
   const choice = ranked.find((x) => x.date === pick);
   const long = override === "auto" ? choice?.long : override === "long";
   const check = choice && checkDuty(pick, long, dutyItems);
@@ -218,6 +228,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                 <MeetingEditor
                   key={x.code + i}
                   row={x}
+                  inbound={p.inbound}
                   update={(patch) =>
                     editRows(rows.map((v, j) => (i === j ? { ...v, ...patch } : v)))
                   }
@@ -456,6 +467,12 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
           minutes.
         </p>
       )}
+      <DutyPlan
+        {...{ items, data, save, go, busy }}
+        meetings={existing}
+        p={saved}
+        preview={!!rows.length || !!custom}
+      />
       <details className="card">
         <summary>
           <Moon size={19} /> Find an RA duty night
@@ -485,6 +502,11 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
               />
             </label>
             <div className="actions">
+              {date < dutyRange.start && (
+                <button className="soft" onClick={() => go("Study", dutyRange.start)}>
+                  First duty week · {day(dutyRange.start)}
+                </button>
+              )}
               <button className="soft" onClick={() => go("Study", today)}>
                 This week
               </button>
