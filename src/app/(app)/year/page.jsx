@@ -5,6 +5,7 @@ const CourseTimes = dynamic(() => import("@/components/year/CourseTimes"));
 const Semester = dynamic(() => import("@/components/year/Semester"));
 const Study = dynamic(() => import("@/components/year/Study"));
 const NotionImport = dynamic(() => import("@/components/year/NotionImport"));
+import { agendaRows } from "@/lib/year/agenda";
 import { serializeItem, mergeLinks } from "@/lib/year/links";
 import Image from "next/image";
 import Link from "next/link";
@@ -360,9 +361,17 @@ function plannerOverdue(x) {
   );
 }
 function ItemList({ items, edit, update, courses, dates = false, onDate, today }) {
+  const rows = onDate ? agendaRows(items, onDate) : items;
   return (
     <div className="list">
-      {items.map((x) => {
+      {rows.map((x) => {
+        if (x.gap)
+          return (
+            <div className="freeGap" key={"gap-" + x.time}>
+              <strong>Free</strong>
+              <span>{hm(x.time)} – {hm(x.end)}</span>
+            </div>
+          );
         const c = courses.find((y) => y.id === x.course),
           late = plannerOverdue(x);
         const overnight = x.kind === "RA duty" && x.until > x.date && x.time && x.end;

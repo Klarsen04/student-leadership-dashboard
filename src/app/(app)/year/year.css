@@ -546,6 +546,18 @@ main:has(.yr) {
   & .padTop {
     margin-top: 18px;
   }
+  & .freeGap {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 8px 12px;
+    margin: 6px 0;
+    background: var(--tint);
+    color: var(--purple);
+    font-size: 0.85rem;
+    border-radius: 10px;
+  }
   & .item {
     display: flex;
     align-items: center;

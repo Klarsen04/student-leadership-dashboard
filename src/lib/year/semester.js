@@ -1,5 +1,5 @@
 import { freeEvent, freeHourDates, isFreeHour } from "./freeHour.js";
-import { later } from "./study.js";
+import { isAssessment, later } from "./study.js";
 
 // The shuttle is editable. Do not treat a previous term's departures as a
 // live timetable. Academic exceptions come from the NY campuses' catalog.
@@ -355,6 +355,14 @@ export function checkDuty(date, long, items, now = new Date()) {
   const active = items.filter((x) => !x.done && x.date <= next && (x.until || x.date) >= date);
   const shift = active.find((x) => isShift(x) && x.date === date);
   const result = { date, long, score: long ? 2 : 0, reason: "", notes: [] };
+  // Both dates touched by overnight duty are protected, even for untimed quizzes.
+  const tests = active.filter((x) => !x.studyRef && x.tag !== "Study" && isAssessment(x));
+  if (tests.length) {
+    result.assessment = tests
+      .map((x) => (x.date === next ? "Next day" : "Same day") + " · " + (x.title || x.tag))
+      .join(" · ");
+    result.assessment = "Test or quiz · " + result.assessment;
+  }
   if (shift)
     return {
       ...result,
@@ -365,6 +373,7 @@ export function checkDuty(date, long, items, now = new Date()) {
           : long,
       reason: "Already scheduled · " + span(shift) + (shift.until > date ? " next day" : ""),
     };
+  if (result.assessment) return { ...result, reason: result.assessment };
   if (+new Date(begin) <= +now) return { ...result, reason: "Start time has passed" };
   const atStart = active.filter(
     (x) =>

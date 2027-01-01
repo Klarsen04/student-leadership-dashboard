@@ -521,7 +521,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
         <div className="semesterBody">
           <p>
             Duty starts at 5 PM. If class runs late, arrive by 5:30 PM. A later ride still needs a
-            different travel plan.
+            different travel plan. We keep test and quiz dates and the night before clear.
           </p>
           {rows.length > 0 && (
             <p role="status">
@@ -569,6 +569,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                     {day(x.date)} · {shiftType(x.long)}
                   </b>
                   <small>{x.reason}</small>
+                  {x.assessment && <small>Check for a swap · {x.assessment}</small>}
                   <span>View calendar</span>
                 </button>
               ))}
