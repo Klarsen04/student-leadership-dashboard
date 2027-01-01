@@ -2,13 +2,14 @@
 
 import { allTasks } from "@/lib/year/allTasks";
 import { CLASSES, dayKey, deadline, taskHref, eventItem } from "@/lib/schedule";
+import { dayAgenda } from "@/lib/dashboard-agenda";
 import { classesToEvents } from "@/components/calendar/engines/classEvents";
 import type { EngineEvent } from "@/components/calendar/engines/types";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { useScheduleRefresh } from "@/lib/useScheduleRefresh";
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { format, isPast, endOfWeek, startOfDay, endOfDay } from "date-fns";
+import { format, isPast, endOfWeek, startOfDay, addDays } from "date-fns";
 import {
   CheckSquare,
   Clock,
@@ -47,6 +48,8 @@ export default function DashboardPage() {
   const [events,setEvents]=useState<EngineEvent[]>([]);
   const [error,setError]=useState(false);
   const stamp=useRef(0);
+  const [tomorrow, showTomorrow] = useState(false);
+  const [now, setNow] = useState(() => new Date());
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const { getInfo } = useSemester();
@@ -94,11 +97,12 @@ export default function DashboardPage() {
     const now=new Date();
     try {
       const [rows,response]=await Promise.all([
-        allTasks(),fetch("/api/calendar?start="+startOfDay(now).toISOString()+"&end="+endOfDay(now).toISOString(),{cache:"no-store"}),
+        allTasks(),fetch("/api/calendar?schedule=agenda&start="+startOfDay(now).toISOString()+"&end="+startOfDay(addDays(now,2)).toISOString(),{cache:"no-store"}),
       ]);
       if(!response.ok) throw Error();
       const schedule=await response.json();
       if(n!==stamp.current) return;
+      setNow(new Date());
       setEvents(schedule);
       setTasks(rows.filter(t=>t.status!=="done").sort((a,b)=>
         (a.dueDate?+deadline(a.dueDate):Infinity)-(b.dueDate?+deadline(b.dueDate):Infinity)));
@@ -109,8 +113,14 @@ export default function DashboardPage() {
   };
   useScheduleRefresh(fetchData);
 
-  const today=dayKey(new Date());
-  const agenda=[...events,...classesToEvents(classes,new Date(),"day")].sort((a,b)=>a.startTime.localeCompare(b.startTime));
+  const day = tomorrow ? addDays(now, 1) : now;
+  const date = dayKey(day);
+  const {rows: agenda, next, active} = dayAgenda(
+    [...events,...classesToEvents(classes,day,"day")].map(e => ({...e, allDay: !eventItem(e).time})), day, now
+  );
+  const clock = (iso: string) => format(new Date(iso), "h:mm a");
+  const href = (event: EngineEvent) => eventItem(event).href;
+  const soon = next ? Math.ceil((Date.parse(next.startTime) - +now) / 60000) : 0;
   const weekEnd = endOfWeek(new Date(), { weekStartsOn: 1 });
   const overdueTasks=tasks.filter(t=>t.dueDate && isPast(deadline(t.dueDate)));
   const upcomingTasks=tasks.filter(t=>!t.dueDate || !isPast(deadline(t.dueDate)));
@@ -239,16 +249,48 @@ export default function DashboardPage() {
         </IntroGroup>
 
         {error && <div role="alert">Couldn’t refresh your schedule. <button className="underline" onClick={fetchData}>Try again</button></div>}
-        <section className="rounded-3xl p-5 md:px-6 bg-[#f1ebfb] border border-[#e6dbf8]">
+        <section aria-label="Daily agenda" className="rounded-3xl p-4 md:px-6 bg-[#f1ebfb] border border-[#e6dbf8]">
           <div className="flex flex-wrap gap-3 items-center justify-between">
-            <h2 className="flex items-center gap-2 text-lg text-[#46345f]" style={MARKER}><Calendar className="w-5 h-5"/>Today’s schedule</h2>
-            <Link className="text-sm font-semibold text-[#674497] hover:underline" href={"/calendar?view=day&date="+today}>Open calendar →</Link>
+            <h2 className="flex items-center gap-2 text-lg text-[#46345f]" style={MARKER}>
+              <Calendar className="w-5 h-5" />{format(day, "EEE, MMM d")}
+            </h2>
+            <div className="flex rounded-full p-1 bg-white text-sm text-[#674497]">
+              {["Today", "Tomorrow"].map((label, index) => (
+                <button key={label} aria-pressed={tomorrow === !!index}
+                  onClick={() => showTomorrow(!!index)}
+                  className="rounded-full px-3 min-h-10 font-semibold aria-pressed:bg-[#65418e] aria-pressed:text-white">
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {agenda.length ? agenda.map(e=><Link key={e.id} href={eventItem(e).href} className="min-w-0 max-w-full break-words text-sm p-3 bg-white rounded-xl hover:shadow-sm">
-              <span className="font-bold text-[#674497] mr-2">{dayKey(new Date(e.startTime))<today?"Overnight":format(new Date(e.startTime),"h:mm a")}</span>
-              {e.title}{e.location && <span className="text-black/60"> · {e.location}</span>}
-            </Link>) : !error && <p className="text-sm text-[#614e75]">No events or classes scheduled today.</p>}
+          {!error && (active || next) && (
+            <div className="flex flex-wrap gap-x-6 gap-y-2 mt-3 text-sm text-[#46345f]">
+              {active && <Link href={href(active)} className="min-w-0 break-words hover:underline">
+                <strong>Now</strong> · {active.title} until {dayKey(new Date(active.endTime)) > date && "tomorrow "}{clock(active.endTime)}
+              </Link>}
+              {next && <Link href={href(next)} className="min-w-0 break-words hover:underline">
+                <strong>{tomorrow ? "First up" : "Up next"}</strong> · {next.title} at {clock(next.startTime)}
+                {!tomorrow && soon <= 90 && " · in " + soon + " min"}
+              </Link>}
+            </div>
+          )}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 mt-3">
+            {agenda.length ? agenda.map(e => (
+              <Link key={e.id} href={href(e)} className="min-w-0 break-words text-sm p-3 bg-white rounded-xl hover:shadow-sm">
+                <span className="block font-semibold text-[#674497] mb-1">
+                  {e.allDay ? "All day" : <>
+                    {dayKey(new Date(e.startTime)) < date ? "Overnight" : clock(e.startTime)}
+                    {" to "}{dayKey(new Date(e.endTime)) > date && format(new Date(e.endTime), "EEE ")}{clock(e.endTime)}
+                  </>}
+                </span>
+                {e.title}{e.location && <span className="text-black/60"> · {e.location}</span>}
+              </Link>
+            )) : !error && <p className="text-sm text-[#614e75]">No events or classes scheduled {tomorrow ? "tomorrow" : "today"}.</p>}
+          </div>
+          <div className="flex flex-wrap gap-x-5 mt-2 text-sm font-semibold text-[#674497]">
+            <Link className="py-3 hover:underline" href={"/calendar?view=day&date="+date}>Open calendar →</Link>
+            <Link className="py-3 hover:underline" href={"/year?section=Study&date="+date}>Plan study time →</Link>
           </div>
         </section>
 

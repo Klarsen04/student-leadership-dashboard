@@ -27,6 +27,20 @@ export async function GET(req: NextRequest) {
   // screens the desktop sidebar is absent, so only fetch unscheduled and
   // nearby open tasks. Pad the window to include date-only UTC midnight markers.
   const schedule = searchParams.get("schedule");
+  if (start && end && schedule === "agenda") {
+    const from = new Date(start);
+    const to = new Date(end);
+    if (!(from < to)) return NextResponse.json({ error: "Invalid range" }, { status: 400 });
+    const rows = await prisma.event.findMany({
+      where: { ...where, startTime: { lt: to }, endTime: { gt: from } },
+      select: {
+        id: true, title: true, startTime: true, endTime: true, category: true,
+        role: true, location: true, isLed: true,
+      },
+      orderBy: { startTime: "asc" },
+    });
+    return NextResponse.json(rows);
+  }
   if (start && end && (schedule === "compact" || schedule === "full")) {
     const from = +new Date(start);
     const to = +new Date(end);
