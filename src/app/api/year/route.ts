@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { queueScope, queueStatus } from "@/lib/year/notionQueue";
 import { isFreeHour } from "@/lib/year/freeHour";
+import { isCanvaFlyer } from "@/lib/year/raPlans";
 import { replanStudy } from "@/lib/year/replanStudy";
 import { studyTargets, validZone } from "@/lib/year/autoStudy";
 import { taskStatusForSave } from "@/lib/year/notion";
@@ -17,6 +18,7 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const str = z.string().max(500);
 const title = str.trim().min(1);
 const detail = z.string().max(2000).optional();
+const flyer = z.string().refine(isCanvaFlyer, "Use a Canva design link.").optional();
 const entry = z.object({
   id,
   title,
@@ -33,6 +35,7 @@ const entry = z.object({
   series: id.optional(),
   file: str.optional(),
   link: z.string().max(1000).optional(),
+  flyer,
   notionId: id.optional(),
   notionDone: z.boolean().optional(),
   notionStatus: z.enum(["todo", "in_progress", "missed", "done"]).optional(),
@@ -71,7 +74,7 @@ const documentSchema = z.object({
     })
   ),
   habits: z.array(z.object({ id, title, dates: z.array(date) })),
-  notes: z.array(z.object({ id, title, detail, date })),
+  notes: z.array(z.object({ id, title, detail, date, flyer })),
   files: z.array(z.object({ id, title, course: str, size: z.number(), date })),
   items: z.array(entry),
 });

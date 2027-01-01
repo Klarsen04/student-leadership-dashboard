@@ -10,6 +10,7 @@ const Semester = dynamic(() => import("@/components/year/Semester"));
 const Study = dynamic(() => import("@/components/year/Study"));
 const NotionImport = dynamic(() => import("@/components/year/NotionImport"));
 import { agendaRows } from "@/lib/year/agenda";
+import { isCanvaFlyer } from "@/lib/year/raPlans";
 import { serializeItem, mergeLinks } from "@/lib/year/links";
 import Image from "next/image";
 import Link from "next/link";
@@ -1000,7 +1001,7 @@ export default function Home() {
             </select>
           )}
         </div>
-        {type === "RA duty" && <RAPlans {...{ data, items, busy, today, save, edit }} />}
+        {type === "RA duty" && <RAPlans key={owner} {...{ owner, data, items, busy, today, save, edit }} />}
         {type === "Task" && <PlannerSchedule day={date} filter={filter} onDay={pick} />}
         {type === "Assignment" && data.items.some((item) => item.notionId) && (
           <NotionImport {...{ items, data, busy, go, save }} editing={!!modal} background />
@@ -1713,6 +1714,7 @@ function EditorFields({
     setFound((rows) => rows.map((v, j) => (i === j ? { ...v, ...fields } : v)));
   }
   const needTitle = type !== "Progress" && type !== "Syllabus" && type !== "Settings";
+  const showFlyer = type === "RA duty" || (type === "Note" && (x.flyer || x.title?.startsWith("RA Program · ")));
   const withDetail = !["Habit", "Settings", "Syllabus", "Progress"].includes(type);
   const selected = found.filter((v) => v.selected);
   async function submit(e) {
@@ -1729,6 +1731,11 @@ function EditorFields({
       detail = str("detail");
     if (needTitle && !title) return warn("Enter a title.");
     const base = { id: x.id || uid(), title, detail };
+    if (showFlyer) {
+      const flyer = str("flyer");
+      if (flyer && !isCanvaFlyer(flyer)) return warn("Paste a secure Canva design link or leave this blank.");
+      base.flyer = flyer || undefined;
+    }
     const newCourse =
       course === "new"
         ? { id: uid(), title: str("newCourse"), term: str("term"), code: "", color: "purple" }
@@ -2232,6 +2239,23 @@ function EditorFields({
           </div>
           <p>Use a negative amount to subtract from your total.</p>
           <Field label="Note" name="note" defaultValue={entry?.note} maxLength={200} />
+        </>
+      )}
+      {showFlyer && (
+        <>
+          <Field
+            label="Canva flyer (optional)"
+            name="flyer"
+            type="url"
+            placeholder="https://www.canva.com/…"
+            defaultValue={values.flyer ?? x.flyer ?? ""}
+            maxLength={1000}
+          />
+          {isCanvaFlyer(x.flyer) && (
+            <a className="textBtn" href={x.flyer} target="_blank" rel="noopener noreferrer">
+              {ic(ExternalLink, 16)}Open saved flyer in Canva
+            </a>
+          )}
         </>
       )}
       {withDetail && (

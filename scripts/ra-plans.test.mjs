@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newDates, planTitle, readPlans } from "../src/lib/year/raPlans.js";
+import { calendarFile } from "../src/lib/year/planner.ts";
+import { isCanvaFlyer, newDates, planTitle, proposalNote, readPlans } from "../src/lib/year/raPlans.js";
 
 const program = {
   type: "Program",
@@ -48,4 +49,40 @@ test("rejects invalid imports rather than partially loading", () => {
     { preview: "https://example.com" },
     { detail: "x".repeat(2001) },
   ]) assert.throws(() => parse(row));
+});
+
+test("flyers stay with proposals and program events, never tasks or calendar exports", () => {
+  const flyer = "https://www.canva.com/d/sample_1-2";
+  const plan = parse({ flyer });
+  const note = proposalNote(plan, "note-id", "2027-01-01");
+  assert.deepEqual(note, {
+    id: "note-id", date: "2027-01-01", title: planTitle(plan), detail: program.detail, flyer,
+  });
+  assert.equal(plan.items[1].flyer, flyer);
+  assert.equal("flyer" in plan.items[0], false);
+  assert.ok(plan.items.every((row) => !("preview" in row) && !("image" in row)));
+  assert.ok(!calendarFile([{ ...plan.items[1], id: "event-id" }]).includes("canva.com"));
+  const alternate = parse({ flyer, dates: [], alternate: true });
+  assert.deepEqual(alternate.items, []);
+  assert.equal(proposalNote(alternate, "id", "2027-01-02").flyer, flyer);
+});
+
+test("accepts only HTTPS Canva design links, rejecting a bad file as a whole", () => {
+  for (const flyer of [
+    "https://www.canva.com/design/Example/aBc1/edit?utm_source=share",
+    "https://canva.com/design/Example/view", "https://canva.link/abcd-123",
+  ]) assert.equal(parse({ flyer }).flyer, flyer);
+  for (const flyer of [
+    "javascript:alert(1)", "https://www.canva.com.evil.test/d/1", "//canva.com/d/okay",
+    "https://bad.test@canva.com/d/1", "https://canva.com@bad.test/d/1",
+    "https://canva.com:8000/d/1", "https://canva.com/login", "https://canva.link/",
+    "http://www.canva.com/d/test", "https://www.canva.com/d/" + "a".repeat(1000),
+    "https://canva.com/d/a\nb", {}, null,
+  ]) {
+    assert.equal(isCanvaFlyer(flyer), false);
+    assert.throws(() => readPlans(JSON.stringify({
+      format: "leadora-ra-v1", plans: [program, { ...program, flyer }],
+    })), /Canva/);
+  }
+  assert.throws(() => parse({type: "Board", dates: [], flyer: "https://canva.link/example"}));
 });

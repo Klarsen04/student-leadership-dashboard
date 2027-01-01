@@ -1386,3 +1386,47 @@ main:has(.yr) {
   cursor: pointer;
 }
 .yr .raPlans input[type="checkbox"] { flex: none; width: 20px; height: 20px; }
+.yr .raPlans summary:focus-visible {
+  outline: 3px solid var(--purple);
+  outline-offset: 2px;
+}
+.yr .raGallery { margin: 1.25rem 0; }
+.yr .raPlanGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: 0.9rem;
+  margin-top: 0.75rem;
+}
+.yr .raPlans .raPlanCard {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  margin: 0;
+  padding: 0 0.9rem;
+}
+.yr .raPlanCard[open] {
+  grid-column: 1 / -1;
+  padding-bottom: 0.85rem;
+  border-color: var(--purple);
+}
+.yr .raPlanCard summary small {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--ink);
+  font-weight: 400;
+}
+.yr .raPlanCard summary img {
+  display: block;
+  width: 100%;
+  max-height: 21rem;
+  object-fit: contain;
+  margin: 0.65rem auto 0;
+  border-radius: 6px;
+}
+.yr .raPlanCard[open] summary img { max-height: 75vh; max-width: 72rem; }
+.yr .raPlans a.textBtn { min-height: 44px; text-decoration: underline; }
+@media (max-width: 540px) {
+  .yr .raPlans, .yr .raPlans .raPlanCard { padding-inline: 0.65rem; }
+  .yr .raPlans .actions { gap: 0 1rem; }
+}

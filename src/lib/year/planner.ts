@@ -10,6 +10,7 @@ export type Item = {
   course?: string;
   detail?: string;
   link?: string;
+  flyer?: string;
   notionId?: string;
   notionDone?: boolean;
   notionStatus?: "todo" | "in_progress" | "missed" | "done";
@@ -44,7 +45,7 @@ export type Goal = {
   entries: { id: string; date: string; value: number; note: string }[];
 };
 export type Habit = { id: string; title: string; dates: string[] };
-export type Note = { id: string; title: string; detail: string; date: string };
+export type Note = { id: string; title: string; detail: string; date: string; flyer?: string };
 export type Data = {
   items: Item[];
   courses: Course[];

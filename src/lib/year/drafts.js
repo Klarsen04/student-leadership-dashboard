@@ -15,6 +15,7 @@ const fields = [
   "link",
   "repeat",
   "stop",
+  "flyer",
 ];
 const lifetime = 7 * 24 * 60 * 60 * 1000;
 
@@ -27,7 +28,9 @@ export function draftKey(owner, type, id) {
 
 export function draftSource(item) {
   if (!item.id) return "";
-  return JSON.stringify([...fields.map((k) => item[k] ?? ""), !!item.done]);
+  // Preserve the fingerprints of drafts saved before flyers were supported.
+  const keys = fields.filter((k) => k !== "flyer" || item.flyer);
+  return JSON.stringify([...keys.map((k) => item[k] ?? ""), !!item.done]);
 }
 
 export function snapshot(form, days, source) {
