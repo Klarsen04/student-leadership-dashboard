@@ -4,6 +4,71 @@ import type { Hotspot } from "./planner";
 import type { PlannerTemplate } from "./planner-templates";
 
 const themes = {
+  "cornell-notebook": {
+    title: "Cornell Notes",
+    section: "Lecture",
+    ink: "#4c416f",
+    accent: "#daccf3",
+    soft: "#f2eef9",
+    tabs: [
+      ["Notes", "Cues", "Lecture notes", "Summary"],
+      ["Recall", "Question", "Answer from memory", "Missing details"],
+      ["Examples", "Concept", "Worked example", "Where this applies"],
+      ["Reflection", "Unclear points", "What I learned", "Ask next time"],
+    ],
+  },
+  "assignment-notebook": {
+    title: "Assignment Studio",
+    section: "Project",
+    ink: "#77433e",
+    accent: "#f3cabb",
+    soft: "#fff0e8",
+    tabs: [
+      ["Brief", "Deliverables", "Instructions", "Definition of done"],
+      ["Plan", "Milestones", "Steps & due dates", "Next action"],
+      ["Sources", "Citation", "Evidence & ideas", "How I will use this"],
+      ["Checklist", "Rubric", "Final checks", "Submission receipt"],
+    ],
+  },
+  "proof-notebook": {
+    title: "Problem Sets",
+    section: "Set",
+    ink: "#385765",
+    accent: "#c2e2ef",
+    soft: "#edf8fa",
+    tabs: [
+      ["Problem", "Inputs", "Question & constraints", "Expected result"],
+      ["Approach", "Assumptions", "Algorithm or proof", "Complexity"],
+      ["Trace", "Step", "Working & intermediate values", "Edge cases"],
+      ["Corrections", "Mistake", "Corrected solution", "Lesson learned"],
+    ],
+  },
+  "research-notebook": {
+    title: "Research Log",
+    section: "Paper",
+    ink: "#46644a",
+    accent: "#cce6bd",
+    soft: "#f2f8ee",
+    tabs: [
+      ["Citation", "Author & date", "Publication details", "Link or identifier"],
+      ["Reading", "Page", "Evidence & quotations", "Core argument"],
+      ["Critique", "Limitations", "Observations & questions", "Connections"],
+      ["Synthesis", "Themes", "Ideas for my draft", "Further reading"],
+    ],
+  },
+  "exam-notebook": {
+    title: "Exam Review",
+    section: "Topic",
+    ink: "#785826",
+    accent: "#f6d58c",
+    soft: "#fff5de",
+    tabs: [
+      ["Scope", "Objective", "Key concepts", "What I need to learn"],
+      ["Active recall", "Prompt", "Answer from memory", "Check against notes"],
+      ["Practice", "Problem", "Timed practice", "Confidence"],
+      ["Error log", "Missed step", "Correction", "Review again on"],
+    ],
+  },
   "lavender-days-2027": {
     title: "Lavender Days",
     section: "Month",

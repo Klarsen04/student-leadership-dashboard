@@ -51,6 +51,56 @@
       "credit": "Leadora"
     },
     {
+      "id": "cornell-notebook",
+      "name": "Cornell Notes",
+      "description": "Recall, explain and reflect on twelve lectures.",
+      "category": "Course Workbooks",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "cornell-notebook",
+      "credit": "Leadora"
+    },
+    {
+      "id": "assignment-notebook",
+      "name": "Assignment Studio",
+      "description": "Turn each brief into milestones, sources and a submission checklist.",
+      "category": "Course Workbooks",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "assignment-notebook",
+      "credit": "Leadora"
+    },
+    {
+      "id": "proof-notebook",
+      "name": "Problem Sets",
+      "description": "Work through algorithms, proofs, examples and test cases.",
+      "category": "Course Workbooks",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "proof-notebook",
+      "credit": "Leadora"
+    },
+    {
+      "id": "research-notebook",
+      "name": "Research Log",
+      "description": "Track readings, evidence, research questions and citations.",
+      "category": "Course Workbooks",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "research-notebook",
+      "credit": "Leadora"
+    },
+    {
+      "id": "exam-notebook",
+      "name": "Exam Review",
+      "description": "Build a study guide with recall questions, practice and corrections.",
+      "category": "Course Workbooks",
+      "pages": 49,
+      "aspect": 0.7692308,
+      "template": "exam-notebook",
+      "credit": "Leadora"
+    },
+    {
       "id": "collanote-2026",
       "name": "2026 New Year Planner",
       "description": "Floral CollaNote planner — monthly, weekly & daily pages with habit, mood and budget trackers.",
