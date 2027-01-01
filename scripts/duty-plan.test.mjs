@@ -71,7 +71,10 @@ test("prefer lighter deadlines and restore availability after completion", () =>
   const laterTask = { date: later(next, 1), kind: "Task", title: "Homework" };
   assert.equal(picked(plan([due, laterTask], span)[0])[0].date, next);
   assert.ok(day([{ ...due, done: true }, laterTask], span).suggested);
-  assert.match(day([{ ...due, date: next, time: "06:30" }], only).reason, /Deadline during sleep/);
+  assert.match(
+    day([{ ...laterTask, date: next, time: "06:30" }], only).reason,
+    /Deadline during sleep/
+  );
   assert.match(
     day([{ kind: "Event", date: next, time: "09:30", end: "10:15" }], only, [], settings, "02:00")
       .reason,

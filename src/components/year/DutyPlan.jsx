@@ -48,6 +48,7 @@ function Month({ month, targets, book, busy, go }) {
                 </b>
                 <span>View calendar</span>
                 <small>Already scheduled</small>
+                {d.assessment && <small>Check for a swap · {d.assessment}</small>}
               </button>
             ) : (
               <details key={d.date} className="semesterMeeting">
@@ -80,6 +81,21 @@ function Month({ month, targets, book, busy, go }) {
               </details>
             )
           )}
+        {month.days.some((d) => d.assessment && !d.booked) && (
+          <div className="tripList">
+            <h3>Kept clear for tests and quizzes</h3>
+            {month.days
+              .filter((d) => d.assessment && !d.booked)
+              .map((d) => (
+                <div key={d.date}>
+                  <b>
+                    {stamp(d.date)} · {shiftType(d.long)}
+                  </b>
+                  <small>{d.assessment}</small>
+                </div>
+              ))}
+          </div>
+        )}
         {!!options.length && (
           <div className="semesterBody">
             <h3>Only if released early</h3>
@@ -110,7 +126,7 @@ function Month({ month, targets, book, busy, go }) {
           <summary>Other nights and conflicts</summary>
           <div className="tripList">
             {month.days
-              .filter((d) => !d.booked && !d.suggested && !d.conditional)
+              .filter((d) => !d.booked && !d.suggested && !d.conditional && !d.assessment)
               .map((d) => (
                 <div key={d.date}>
                   <b>
