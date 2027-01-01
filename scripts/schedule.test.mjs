@@ -7,6 +7,7 @@ import {
   taskTime,
   taskInstant,
   taskHref,
+  taskCalendarHref,
   validDay,
   scheduleItems,
 } from "../src/lib/schedule.ts";
@@ -54,6 +55,24 @@ test("date-only tasks stay on the intended day and open the exact board", () => 
   assert.equal(validDay("2027-02-29"), false);
   assert.equal(validDay("2027-03-01"), true);
 });
+test("Calendar links select the same assignment and local date as its Tasks editor", () => {
+  for (const value of [
+    "2027-03-14T00:00:00.000Z",
+    taskInstant("2027-03-14", "23:45"),
+    taskInstant("2027-11-07", "00:15"),
+  ]) {
+    const item = { ...due, id: "a + b/#?", dueDate: value };
+    const link = new URL(taskCalendarHref(item), "https://example.test");
+    const editor = new URL(taskHref(item.id, value), link);
+    assert.equal(link.pathname, "/calendar");
+    assert.equal(link.searchParams.get("view"), "day");
+    assert.equal(link.searchParams.get("date"), editor.searchParams.get("date"));
+    assert.equal(link.searchParams.get("event"), taskBlock(item).id);
+  }
+  assert.equal(taskCalendarHref({ ...due, status: "done" }), null);
+  assert.equal(taskCalendarHref({ ...due, dueDate: null }), null);
+});
+
 test("timed deadlines round trip on the user's clock, including UTC midnight", () => {
   for (const date of ["2027-03-14", "2027-11-07", "2027-12-31"]) {
     for (const time of ["00:00", "09:15", "19:00", "20:00", "23:59"]) {
