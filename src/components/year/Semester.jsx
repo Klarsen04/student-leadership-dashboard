@@ -1,4 +1,6 @@
 "use client";
+import FreeHours from "./FreeHours";
+import { freeHourOptions } from "@/lib/year/freeHour";
 import { useMemo, useState } from "react";
 import { BusFront, CalendarDays, Moon } from "lucide-react";
 import { useSyncedSetting } from "@/lib/synced-setting";
@@ -127,24 +129,28 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
     editRows([]);
     try {
       if (file.size > 15000000) throw Error("Choose a class schedule under 15 MB.");
-      let parsed;
+      let parsed, roles;
       if (/\.json$/i.test(file.name)) {
         const input = JSON.parse(await file.text());
         if (input?.format !== "Leadora semester 1") throw Error("Choose a Leadora semester file.");
         parsed = validateClasses(input.classes);
+        roles = input.freeHourRoles;
       } else {
         const { readSyllabus } = await import("@/lib/year/read");
         parsed = readClasses(await readSyllabus(file));
       }
+      if (parsed.some((x) => x.term === "Spring 2027")) {
+        const defaults =
+          !custom && !saved.regularEnd
+            ? {
+                off: [...new Set([...nySpring.off, ...saved.off])],
+                regularEnd: nySpring.regularEnd,
+                changes: nySpring.changes,
+              }
+            : {};
+        setCustom({ ...p, ...defaults, freeHour: freeHourOptions(p.freeHour, roles) });
+      }
       setRows(parsed);
-      if (parsed.some((x) => x.term === "Spring 2027") && !custom && !saved.regularEnd)
-        setCustom({
-          ...nySpring,
-          ...saved,
-          off: [...new Set([...nySpring.off, ...saved.off])],
-          regularEnd: nySpring.regularEnd,
-          changes: nySpring.changes,
-        });
     } catch (error) {
       say(error.message || "Unable to read the schedule.");
     } finally {
@@ -197,7 +203,14 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
           <h3>1. Choose your classes</h3>
           <p>Upload your class PDF or Leadora JSON. Review meetings before saving.</p>
           {existing.length > 0 && (
-            <button className="soft" onClick={() => editRows(existing)}>
+            <button
+              className="soft"
+              onClick={() => {
+                if (!p.freeHour && existing.some((x) => x.term === "Spring 2027"))
+                  set({ freeHour: freeHourOptions() });
+                editRows(existing);
+              }}
+            >
               Edit saved schedule
             </button>
           )}
@@ -288,6 +301,19 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                 />
                 Include wake-up times and round-trip shuttles
               </label>
+              {p.freeHour && (
+                <label className="studyRow">
+                  <input
+                    type="checkbox"
+                    checked={p.freeHour.enabled}
+                    onChange={(e) =>
+                      set({ freeHour: { ...p.freeHour, enabled: e.target.checked } })
+                    }
+                  />
+                  Reserve campus free hour · Tuesdays and Thursdays, 12:30 to 2 PM. Mark individual
+                  dates as No event after saving.
+                </label>
+              )}
               <p>Use Travel and days off below to adjust the timetable.</p>
               {plan && (
                 <>
@@ -353,7 +379,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                           checked={accept}
                           onChange={(e) => confirm(e.target.checked)}
                         />
-                        Apply the listed changes to my imported meetings and rides
+                        Apply the listed changes to imported meetings, rides and campus events
                       </label>
                     </>
                   )}
@@ -365,7 +391,13 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                     >
                       {changed ? "Save semester" : "Save schedule settings"}
                     </button>
-                    <button className="soft" onClick={() => editRows([])}>
+                    <button
+                      className="soft"
+                      onClick={() => {
+                        editRows([]);
+                        setCustom(null);
+                      }}
+                    >
                       Cancel preview
                     </button>
                   </div>
@@ -375,6 +407,11 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
           )}
         </div>
       </details>
+      <FreeHours
+        {...{ saved, setValue, today, busy, save }}
+        items={data.items}
+        editing={!!rows.length || !!custom}
+      />
       <details className="card">
         <summary>
           <BusFront size={19} /> Travel and days off
@@ -450,7 +487,7 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
           </p>
           <button
             className="primary"
-            disabled={!custom || !validateOptions(p)}
+            disabled={!custom || !!rows.length || !validateOptions(p)}
             onClick={() => {
               setValue(p);
               setCustom(null);
