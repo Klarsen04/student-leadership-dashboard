@@ -133,3 +133,20 @@ test("an early return is conditional, preserves the fallback and never fills a t
   ])
     assert.ok(!day([campus, ride, extra], only, [row]).conditional);
 });
+
+test("weekly labels track saved overrides and weekend sleep never starts before 12:30 AM", async () => {
+  const { shiftType } = await import("../src/lib/year/dutyPlan.js");
+  const { rankDuties } = await import("../src/lib/year/semester.js");
+  const friday = "2027-01-29";
+  const rows = rankDuties(date, dutyEvents(date, true, 15, randomUUID), [], now);
+  const label = (d) => shiftType(rows.find((x) => x.date === d).long);
+  assert.equal(label(date), "Weekend");
+  assert.equal(label("2027-01-27"), "Weekday");
+  assert.equal(label(friday), "Weekend");
+  assert.equal(label("2027-01-30"), "Weekend");
+  assert.equal(label("2027-01-31"), "Weekday");
+  const sleep = sleepWindow(friday, true, 5, "22:00");
+  assert.deepEqual([sleep.from, sleep.to], ["00:30", "08:30"]);
+  assert.equal(sleepWindow(friday, true, 30, "22:00").from, "00:45");
+  assert.equal(sleepWindow(friday, true, 15, "01:00").from, "01:00");
+});

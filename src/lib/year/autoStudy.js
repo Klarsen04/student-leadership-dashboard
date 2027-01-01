@@ -41,7 +41,7 @@ export function remoteDeadline(value, span, baseline, local) {
   return next;
 }
 
-export function studyTargets(before, after) {
+export function studyTargets(before, after, now = Date.now()) {
   const old = new Map(before.map((x) => [x.id, x]));
   const selected = new Set();
   const changedBusy = after.filter((x) => {
@@ -62,7 +62,7 @@ export function studyTargets(before, after) {
         block.kind !== "Event" ||
         !block.studyRef ||
         !block.autoStudy ||
-        Date.parse(block.startISO) <= Date.now()
+        Date.parse(block.startISO) <= now
       )
         continue;
       if (
@@ -93,7 +93,7 @@ export function studyTargets(before, after) {
 
 // Dates in the suggestion engine are wall-clock strings. Convert at the
 // boundary only, with the offset for the session day, including DST changes.
-export function planAutomatic(targets, busy, settings, zone, now = new Date()) {
+export function planAutomatic(targets, busy, settings, zone, now = new Date(), opening = "") {
   const calendar = [...busy, ...targets];
   const added = [];
   const missed = [];
@@ -116,18 +116,41 @@ export function planAutomatic(targets, busy, settings, zone, now = new Date()) {
     );
   }
   const ordered = [...targets].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.time || "24:00").localeCompare(b.time || "24:00") ||
+      a.id.localeCompare(b.id)
   );
   for (const item of ordered) {
     if (item.done || item.date < today) continue;
-    const sameDay = item.date === today;
-    const start = later(item.date, sameDay ? -6 : -7);
+    // A released campus hour is an explicit additional study window. Only
+    // move the next automatic stage, and leave every other booking in place.
+    let moving;
+    if (opening) {
+      if (opening < today || item.date < opening || item.date > later(opening, 7)) continue;
+      const upcoming = calendar
+        .filter((x) => x.studyRef?.startsWith(item.id + "/") && x.date >= opening)
+        .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      moving = upcoming[0];
+      if (moving && (!moving.autoStudy || (moving.date === opening && moving.time < "14:00")))
+        continue;
+    }
+    const sameDay = item.date === (opening || today);
+    const start = opening || later(item.date, sameDay ? -6 : -7);
     const deadline = sameDay && item.time ? at(item.date, item.time) : null;
     if (deadline && +deadline <= +now) continue;
     const result = suggestStudy(
-      calendar,
+      moving ? calendar.filter((x) => x !== moving) : calendar,
       {
         ...settings,
+        ...(opening
+          ? {
+              onlyDate: opening,
+              from: "12:30",
+              to: "14:00",
+              moveStage: moving ? Number(moving.studyRef.split("/").pop()) : undefined,
+            }
+          : {}),
         start,
         targetId: item.id,
         sameDay,
@@ -148,10 +171,11 @@ export function planAutomatic(targets, busy, settings, zone, now = new Date()) {
         startISO: at(block.date, block.time).toISOString(),
         endISO: at(block.date, block.end).toISOString(),
       };
+      if (moving) calendar.splice(calendar.indexOf(moving), 1);
       added.push(next);
       calendar.push(next);
     }
-    missed.push(...result.missed);
+    if (!opening) missed.push(...result.missed);
   }
   return { added, missed };
 }

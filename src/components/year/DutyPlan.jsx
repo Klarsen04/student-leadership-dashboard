@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { useSyncedSetting } from "@/lib/synced-setting";
 import { studySettings } from "@/lib/year/study";
-import { dutyPlan, dutySettings, validTargets } from "@/lib/year/dutyPlan";
+import { dutyPlan, dutySettings, shiftType, validTargets } from "@/lib/year/dutyPlan";
 import { validateOptions, dutyEvents } from "@/lib/year/semester";
 import { fmt, hm, uid } from "@/lib/year/planner";
 
@@ -43,14 +43,18 @@ function Month({ month, targets, book, busy, go }) {
                 className="shift savedShift"
                 onClick={() => go("Calendar", d.date, "Week")}
               >
-                <b>{stamp(d.date)}</b>
+                <b>
+                  {stamp(d.date)} · {shiftType(d.long)}
+                </b>
                 <span>View calendar</span>
                 <small>Already scheduled</small>
               </button>
             ) : (
               <details key={d.date} className="semesterMeeting">
                 <summary>
-                  <b>{stamp(d.date)}</b>
+                  <b>
+                    {stamp(d.date)} · {shiftType(d.long)}
+                  </b>
                   <span>Review</span>
                   <small>5 PM to {d.long ? "5 PM" : "9 AM"} next day</small>
                   <small>
@@ -89,7 +93,9 @@ function Month({ month, targets, book, busy, go }) {
                 className="shift blockedShift"
                 onClick={() => go("Calendar", d.date, "Week")}
               >
-                <b>{stamp(d.date)}</b>
+                <b>
+                  {stamp(d.date)} · {shiftType(d.long)}
+                </b>
                 <span>View calendar</span>
                 <small>
                   {d.conditional.code} · Tentative {hm(d.conditional.departure)} shuttle · Home by{" "}
@@ -107,7 +113,9 @@ function Month({ month, targets, book, busy, go }) {
               .filter((d) => !d.booked && !d.suggested && !d.conditional)
               .map((d) => (
                 <div key={d.date}>
-                  <b>{stamp(d.date)}</b>
+                  <b>
+                    {stamp(d.date)} · {shiftType(d.long)}
+                  </b>
                   <small>
                     {d.reason || "Available alternative · Review in Find an RA duty night"}
                   </small>
@@ -246,8 +254,9 @@ export default function DutyPlan({ items, meetings, p, data, save, go, busy, pre
               deadlines and more space between shifts. Check classes without exact times separately.
             </p>
             <p>
-              Sleep starts at your Study bedtime or 15 minutes after the last round ends, whichever
-              is later. The plan leaves eight hours free. Overnight calls could interrupt that time.
+              Weekend sleep starts at 12:30 AM after midnight rounds. A later Study bedtime or
+              longer round can push sleep later. The plan reserves eight hours, including on clock
+              changes. Overnight calls could interrupt that time.
             </p>
           </details>
           {months.map((month) => (

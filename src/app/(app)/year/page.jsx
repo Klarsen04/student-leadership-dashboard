@@ -359,12 +359,14 @@ function plannerOverdue(x) {
     isOverdue({ status: "todo", dueDate: taskInstant(x.until || x.date, x.time) })
   );
 }
-function ItemList({ items, edit, update, courses, dates = false }) {
+function ItemList({ items, edit, update, courses, dates = false, onDate, today }) {
   return (
     <div className="list">
       {items.map((x) => {
         const c = courses.find((y) => y.id === x.course),
           late = plannerOverdue(x);
+        const overnight = x.kind === "RA duty" && x.until > x.date && x.time && x.end;
+        const handoff = onDate === x.date ? "Starts" : onDate === x.until ? "Ends" : "Continues";
         return (
           <div className={"item " + (x.done ? "done" : "")} key={x.id}>
             {x.source && x.source !== "tasks" ? (
@@ -395,11 +397,27 @@ function ItemList({ items, edit, update, courses, dates = false }) {
                   {late && <span className="late">Overdue</span>}
                 </div>
               </div>
-              <span className="timing">
-                {dates && <b>{dateShort(x.date)}</b>}
-                {x.until && x.until !== x.date && <span>to {fmt(x.until)}</span>}
-                {x.time ? hm(x.time) + (x.end ? " – " + hm(x.end) : "") : !dates ? "All day" : ""}
-              </span>
+              {overnight ? (
+                <span className="timing shiftTime">
+                  {onDate && (
+                    <b>
+                      {handoff} {onDate === today ? "today" : fmt(onDate)}
+                    </b>
+                  )}
+                  <span>
+                    From {fmt(x.date)} · {hm(x.time)}
+                  </span>
+                  <span>
+                    To {fmt(x.until)} · {hm(x.end)}
+                  </span>
+                </span>
+              ) : (
+                <span className="timing">
+                  {dates && <b>{dateShort(x.date)}</b>}
+                  {x.until && x.until !== x.date && <span>to {fmt(x.until)}</span>}
+                  {x.time ? hm(x.time) + (x.end ? " – " + hm(x.end) : "") : !dates ? "All day" : ""}
+                </span>
+              )}
             </button>
           </div>
         );
@@ -530,7 +548,7 @@ export default function Home() {
     setToday(current());
     if (!modal) load();
   });
-  async function save(changes, msg = "", dismiss = true, file = null) {
+  async function save(changes, msg = "", dismiss = true, file = null, releaseDate = "") {
     if (lock.current || !ready) {
       if (!ready) notify("Please wait until the planner has loaded.");
       return false;
@@ -554,6 +572,7 @@ export default function Home() {
           versions: versions.current,
         })
       );
+      if (releaseDate) body.append("releaseDate", releaseDate);
       if (file) body.append("file", file);
       const r = await fetch("/api/year?year=" + year, {
         method: "POST",
@@ -570,12 +589,18 @@ export default function Home() {
         refresh = r.status === 409;
         throw Error(result.error || "Could not save changes.");
       }
-      const { added = [], removed = [], missed = 0 } = result.study || {};
+      const { added = [], removed = [], missed = 0, enrolled = [] } = result.study || {};
       if (added.length || removed.length) {
         const gone = new Set(removed);
-        newer.items = [...newer.items.filter((x) => !gone.has(x.id)), ...added];
+        newer.items = [
+          ...newer.items
+            .filter((x) => !gone.has(x.id))
+            .map((x) => (enrolled.includes(x.id) ? { ...x, autoStudy: true } : x)),
+          ...added,
+        ];
       }
       const summary = [];
+      if (releaseDate && !added.length) summary.push("No upcoming assignment fits this opening");
       if (added.length)
         summary.push(
           added.length + " study session" + (added.length === 1 ? "" : "s") + " scheduled"
@@ -704,7 +729,7 @@ export default function Home() {
             {ic(Plus, 17)}Add item
           </button>
         </div>
-        <ItemList items={daily} {...listProps} />
+        <ItemList items={daily} onDate={date} {...listProps} />
       </div>
     ) : (
       <div className="openDay">
@@ -900,7 +925,7 @@ export default function Home() {
               </button>
             </div>
             {daily.length ? (
-              <ItemList items={daily} {...listProps} />
+              <ItemList items={daily} onDate={date} {...listProps} />
             ) : (
               <p className="padTop">No plans for this day.</p>
             )}
@@ -926,7 +951,7 @@ export default function Home() {
                     }}
                   />
                 </div>
-                <ItemList items={sorted.filter((x) => onDay(x, d))} {...listProps} dates={false} />
+                <ItemList items={sorted.filter((x) => onDay(x, d))} {...listProps} onDate={d} />
               </div>
             ))}
           </>
@@ -1471,8 +1496,14 @@ export default function Home() {
               calendar()
             ) : page === "Study" ? (
               <div className="academicFlow">
-                <Semester {...{ items, data, date, today, busy, go, save }} ready={ready && classesReady} />
-                <Study {...{ items, data, date, today, busy, go, save, edit }} ready={classesReady} />
+                <Semester
+                  {...{ items, data, date, today, busy, go, save }}
+                  ready={ready && classesReady}
+                />
+                <Study
+                  {...{ items, data, date, today, busy, go, save, edit }}
+                  ready={classesReady}
+                />
               </div>
             ) : page === "Notion" ? (
               <NotionImport

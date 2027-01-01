@@ -82,7 +82,9 @@ export function suggestStudy(items, config, now = new Date()) {
       : wake.getHours() * 60 + wake.getMinutes();
     return {
       date,
-      open: days.includes(new Date(date + "T12:00").getDay()),
+      open:
+        (!config.onlyDate || date === config.onlyDate) &&
+        days.includes(new Date(date + "T12:00").getDay()),
       blocks,
       count: busy.filter((x) => x.studyRef).length,
       review: busy.some((x) => x.studyRef && x.time >= "20:00" && x.time < "22:00"),
@@ -222,7 +224,11 @@ export function suggestStudy(items, config, now = new Date()) {
       -1,
       ...scheduled.map((t) => Number(t.studyRef.split("/").pop())).filter(Number.isInteger)
     );
-    const pending = ready.filter((t) => t.i > through && !used.has(x.id + "/" + t.i));
+    const pending = ready.filter(
+      (t) =>
+        (config.moveStage === undefined ? t.i > through : t.i === config.moveStage) &&
+        !used.has(x.id + "/" + t.i)
+    );
     const combine = config.compact && count === 1 && pending.length > 1;
     if (!combine) missing(x, pending.length - count);
     const selected = count ? pending.slice(-count) : [];

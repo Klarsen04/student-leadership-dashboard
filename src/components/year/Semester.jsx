@@ -18,7 +18,8 @@ import {
   validateOptions,
   possibleClasses,
 } from "@/lib/year/semester";
-import { dutySettings } from "@/lib/year/dutyPlan";
+import { studySettings } from "@/lib/year/study";
+import { dutySettings, shiftType, sleepWindow } from "@/lib/year/dutyPlan";
 import DutyPlan from "./DutyPlan";
 import MeetingEditor from "./MeetingEditor";
 import "./semester.css";
@@ -69,6 +70,7 @@ function Departures({ name, value, change }) {
 
 export default function Semester({ items, data, date, today, busy, go, save, ready }) {
   const { value: saved, setValue, hydrated } = useSyncedSetting(semesterSettings);
+  const { value: study } = useSyncedSetting(studySettings);
   const { value: dutyRange } = useSyncedSetting(dutySettings);
   const [rows, setRows] = useState([]);
   const [custom, setCustom] = useState(null);
@@ -112,13 +114,15 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
   const replacing = plan && (plan.replace.length > 0 || plan.remove.length > 0);
   const dutyItems = [...items, ...possibleClasses(date, existing, p)];
   const ranked = rankDuties(date, dutyItems, p.off).map((x) =>
-    !x.booked && x.date < dutyRange.start
-      ? { ...x, reason: "Before the first duty date" }
-      : x
+    !x.booked && x.date < dutyRange.start ? { ...x, reason: "Before the first duty date" } : x
   );
   const choice = ranked.find((x) => x.date === pick);
   const long = override === "auto" ? choice?.long : override === "long";
   const check = choice && checkDuty(pick, long, dutyItems);
+  function sleepLabel(date, isLong) {
+    const sleep = sleepWindow(date, isLong, p.rounds, study.bedtime);
+    return "Sleep · " + hm(sleep.from) + " to " + hm(sleep.to);
+  }
   const available = ranked.filter((x) => !x.reason);
   const booked = ranked.filter((x) => x.booked);
   const blocked = ranked.filter((x) => x.reason && !x.booked);
@@ -561,7 +565,9 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                   className="shift savedShift"
                   onClick={() => go("Calendar", x.date, "Week")}
                 >
-                  <b>{day(x.date)}</b>
+                  <b>
+                    {day(x.date)} · {shiftType(x.long)}
+                  </b>
                   <small>{x.reason}</small>
                   <span>View calendar</span>
                 </button>
@@ -572,56 +578,60 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
           {!available.length && (
             <p>No open nights in this week. Check your calendar or choose another week.</p>
           )}
-          {available.map((x, i) => (
-            <div key={x.date}>
-              <button
-                className="shift"
-                aria-expanded={choice?.date === x.date}
-                onClick={() => {
-                  select(pick === x.date ? "" : x.date);
-                  choose("auto");
-                }}
-              >
-                <b>
-                  {day(x.date)} {i === 0 && !x.notes.length && " · Best fit"}
-                </b>
-                <span>{x.long ? "24 hours" : "School night"}</span>
-                <small>5 PM to {x.long ? "5 PM" : "9 AM"} next day</small>
-                {x.notes.map((n, k) => (
-                  <small key={k}>{n}</small>
-                ))}
-                {x.score > (x.long ? 2 : 0) && !x.notes.length && (
-                  <small>Check nearby deadlines or early plans.</small>
-                )}
-              </button>
-              {pick === x.date && (
-                <div className="semesterBody dutyChoice">
-                  <div className="studyFields">
-                    <label>
-                      Shift length
-                      <select value={override} onChange={(e) => choose(e.target.value)}>
-                        <option value="auto">Use day rules</option>
-                        <option value="school">School night</option>
-                        <option value="long">24 hours</option>
-                      </select>
-                    </label>
+          {available.map((x, i) => {
+            const isLong = x.date === pick ? long : x.long;
+            return (
+              <div key={x.date}>
+                <button
+                  className="shift"
+                  aria-expanded={choice?.date === x.date}
+                  onClick={() => {
+                    select(pick === x.date ? "" : x.date);
+                    choose("auto");
+                  }}
+                >
+                  <b>
+                    {day(x.date)} {i === 0 && !x.notes.length && " · Best fit"}
+                  </b>
+                  <span>{shiftType(isLong)}</span>
+                  <small>5 PM to {isLong ? "5 PM" : "9 AM"} next day</small>
+                  <small>{sleepLabel(x.date, isLong)}</small>
+                  {x.notes.map((n, k) => (
+                    <small key={k}>{n}</small>
+                  ))}
+                  {x.score > (x.long ? 2 : 0) && !x.notes.length && (
+                    <small>Check nearby deadlines or early plans.</small>
+                  )}
+                </button>
+                {pick === x.date && (
+                  <div className="semesterBody dutyChoice">
+                    <div className="studyFields">
+                      <label>
+                        Shift length
+                        <select value={override} onChange={(e) => choose(e.target.value)}>
+                          <option value="auto">Use day rules</option>
+                          <option value="school">Weekday · 16 hours</option>
+                          <option value="long">Weekend · 24 hours</option>
+                        </select>
+                      </label>
+                    </div>
+                    <p>
+                      Ends {day(add(pick, 1))} at {long ? "5 PM" : "9 AM"}. Office hours 8 to 10 PM.
+                      Rounds at 10 PM, 11 PM{long ? " and midnight" : ""} · {p.rounds} minutes each.
+                    </p>
+                    {check.reason && <p role="alert">{check.reason}</p>}
+                    <button
+                      className="primary"
+                      disabled={busy || !!check.reason || !validateOptions(p)}
+                      onClick={book}
+                    >
+                      Add duty and rounds to Calendar
+                    </button>
                   </div>
-                  <p>
-                    Ends {day(add(pick, 1))} at {long ? "5 PM" : "9 AM"}. Office hours 8 to 10 PM.
-                    Rounds at 10 PM, 11 PM{long ? " and midnight" : ""} · {p.rounds} minutes each.
-                  </p>
-                  {check.reason && <p role="alert">{check.reason}</p>}
-                  <button
-                    className="primary"
-                    disabled={busy || !!check.reason || !validateOptions(p)}
-                    onClick={book}
-                  >
-                    Add duty and rounds to Calendar
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+                )}
+              </div>
+            );
+          })}
           {!!blocked.length && (
             <>
               <h3>Unavailable</h3>
@@ -631,7 +641,9 @@ export default function Semester({ items, data, date, today, busy, go, save, rea
                   key={x.date}
                   onClick={() => go("Calendar", x.date, "Week")}
                 >
-                  <b>{day(x.date)}</b>
+                  <b>
+                    {day(x.date)} · {shiftType(x.long)}
+                  </b>
                   <small>{x.reason}</small>
                   {x.notes.map((n, k) => (
                     <small key={k}>{n}</small>
