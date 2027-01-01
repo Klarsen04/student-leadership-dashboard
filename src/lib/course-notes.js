@@ -37,6 +37,10 @@ export function groupCourses(courses, items, notes, query = "") {
         groups.set(key, {
           id: key,
           name: x.notionCourse || "Unfiled work",
+          // The Notion label can survive deleting its course in Academics.
+          // Retain the stable key for notes without inventing an active course.
+          archived: true,
+          unlinked: true,
           entries: [],
           notes: [],
         });

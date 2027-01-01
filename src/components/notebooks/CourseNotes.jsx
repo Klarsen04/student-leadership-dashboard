@@ -29,6 +29,7 @@ export default function CourseNotes({ planners, onOpen, onChanged }) {
     owner,
   } = useSyncedSetting(journalSetting);
   const [data, update] = useState(null);
+  const [includeFormer, setIncludeFormer] = useState(false);
   const [q, search] = useState("");
   const [draft, edit] = useState(null);
   const [error, problem] = useState("");
@@ -64,7 +65,10 @@ export default function CourseNotes({ planners, onOpen, onChanged }) {
     () => groupCourses(data?.courses || [], data?.items || [], notes),
     [data, notes]
   );
-  const shown = q ? groupCourses(data?.courses || [], data?.items || [], notes, q) : groups;
+  const former = groups.filter((g) => g.archived);
+  const shown = q.trim()
+    ? groupCourses(data?.courses || [], data?.items || [], notes, q)
+    : groups.filter((g) => includeFormer || !g.archived);
   const group = groups.find((x) => x.id === draft?.course);
   const books = planners.filter(isOwned);
   const field = (patch) => edit((prev) => ({ ...prev, ...patch }));
@@ -156,6 +160,7 @@ export default function CourseNotes({ planners, onOpen, onChanged }) {
       n.modified = Date.now();
       setValue(saveCourseNote(latest(), n));
       close();
+      if (group.archived) setIncludeFormer(true);
       search("");
       toast.success("Saved to " + group.name);
     } catch (e) {
@@ -369,6 +374,24 @@ export default function CourseNotes({ planners, onOpen, onChanged }) {
               onChange={(e) => search(e.target.value)}
             />
           </label>
+          {former.length > 0 && !q.trim() && (
+            <div className="space-y-2">
+              <button
+                className={btn}
+                onClick={() => setIncludeFormer(!includeFormer)}
+                aria-expanded={includeFormer}
+              >
+                {includeFormer ? "Hide" : "Show"} unlinked work and former courses ({former.length})
+              </button>
+              {includeFormer && (
+                <p className="text-sm text-[#665977]">
+                  These notes or assignments have no matching course in Academics. An imported
+                  assignment can keep its Notion label after you remove a course. Edit a note
+                  to move it into a current folder.
+                </p>
+              )}
+            </div>
+          )}
           {!shown.length && (
             <p>
               {q
@@ -385,7 +408,7 @@ export default function CourseNotes({ planners, onOpen, onChanged }) {
                 <div className="mr-auto min-w-0">
                   <h3 className="font-bold text-lg break-words">{g.name}</h3>
                   <p className="text-xs text-[#665977]">
-                    {g.term || (g.archived ? "Former course" : "Course folder")} · {g.notes.length}{" "}
+                    {g.term || (g.unlinked ? "Unlinked work" : g.archived ? "Former course" : "Course folder")} · {g.notes.length}{" "}
                     {g.notes.length === 1 ? "note" : "notes"}
                   </p>
                 </div>
