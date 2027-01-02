@@ -1,4 +1,4 @@
-import { planLimit, readPlans } from "./raPlans.js";
+import { planCountLimit, planLimit, readPlans } from "./raPlans.js";
 
 // Keep each request and response comfortably below the hosting body limit.
 export const partSize = 2 * 1024 * 1024;
@@ -37,6 +37,32 @@ export async function previewFile(file) {
   if (file.size > planLimit) throw new Error("Choose a plan file up to 6 MiB.");
   const plans = readPlans(await file.text());
   return { file, plans, id: crypto.randomUUID() };
+}
+
+// Both inputs are validated previews. Use their raw files to preserve preview
+// bytes, original date rows and fields that the planner intentionally omits.
+export async function appendDesigns(current, incoming) {
+  const key = (plan) => plan.type + "|" + plan.title.trim().replace(/\s+/g, " ").toLowerCase();
+  const seen = new Set(current.plans.map(key));
+  const indexes = [];
+  incoming.plans.forEach((plan, index) => {
+    const id = key(plan);
+    if (seen.has(id)) return;
+    seen.add(id);
+    indexes.push(index);
+  });
+  if (!indexes.length) return current;
+  if (current.plans.length + indexes.length > planCountLimit) {
+    throw new Error("The combined gallery can hold up to " + planCountLimit + " designs.");
+  }
+  const saved = JSON.parse(await current.file.text());
+  const added = JSON.parse(await incoming.file.text());
+  saved.plans.push(...indexes.map((index) => added.plans[index]));
+  const file = new File([JSON.stringify(saved)], current.file.name, { type: "application/json" });
+  if (file.size > planLimit) {
+    throw new Error("The combined gallery exceeds 6 MiB. Try fewer or smaller previews.");
+  }
+  return previewFile(file);
 }
 
 export async function saveGallery(owner, revision, file) {

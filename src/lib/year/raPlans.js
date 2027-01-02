@@ -1,5 +1,6 @@
 const invalid = "Choose a Leadora RA plans v1 file with valid titles, dates and times.";
 export const planLimit = 6 * 1024 * 1024;
+export const planCountLimit = 40;
 
 // Accept Canva design and share links, never arbitrary URLs from a plan file.
 export function isCanvaFlyer(value) {
@@ -42,7 +43,7 @@ export function readPlans(raw) {
     throw new Error(invalid);
   }
   check(file?.format === "leadora-ra-v1" && Array.isArray(file.plans));
-  check(file.plans.length && file.plans.length <= 40);
+  check(file.plans.length && file.plans.length <= planCountLimit);
   return file.plans.map((entry) => {
     check(["Board", "Program"].includes(entry?.type));
     const title = text(entry.title, 120);
