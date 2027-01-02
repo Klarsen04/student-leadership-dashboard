@@ -1,0 +1,137 @@
+.panel {
+  container-type: inline-size;
+  padding-bottom: 0.75rem;
+  font-size: 0.94rem;
+}
+.panel [role="status"] {
+  font-size: 0.88rem;
+  color: #514064;
+}
+.panel .budgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 0.75rem;
+  margin-block: 0.9rem;
+}
+.panel .summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem 0.4rem;
+  background: #efe7f8;
+  padding: 0.9rem;
+  border-radius: 16px;
+}
+.panel .summary:nth-child(2) {
+  background: #f9eddc;
+}
+.panel .summary > label,
+.panel .summary > small {
+  grid-column: 1/-1;
+}
+.panel .summary > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  gap: 0.5rem;
+}
+.panel .summary label input[type="number"] {
+  width: 6.8rem;
+}
+.panel small {
+  display: block;
+  color: #594f66;
+}
+.panel .over,
+.panel .over small {
+  color: #9f242e;
+}
+.panel .subtotal {
+  padding: 0.55rem 0.8rem;
+  background: #e6f4eb;
+  color: #20583f;
+  border-radius: 12px;
+}
+.panel .item {
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  margin: 0.55rem 0;
+  padding: 0.65rem 0.85rem;
+  display: grid;
+  gap: 0.4rem;
+  align-items: center;
+}
+.panel .item[data-state="have"] {
+  background: #fafafa;
+}
+.panel .item[data-state="bought"] {
+  background: #effaf3;
+  border-color: #b0dac6;
+}
+.panel .item a {
+  display: inline-block;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: #5e3e89;
+  padding: 0.4rem 0;
+}
+.panel .inputs {
+  display: grid;
+  grid-template-columns: minmax(48px, 0.7fr) minmax(76px, 1.2fr) minmax(58px, auto);
+  gap: 0.55rem;
+  align-items: end;
+  font-size: 0.84rem;
+}
+.panel .inputs b {
+  text-align: right;
+  padding-bottom: 0.65rem;
+}
+.panel .states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.panel fieldset label.check {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  gap: 0.45rem;
+  margin: 0;
+}
+.panel label input[type="number"],
+.panel label select {
+  font-size: 16px;
+  min-height: 44px;
+  padding: 0.4rem;
+}
+@container (min-width: 700px) {
+  .panel .item {
+    grid-template-columns: 1fr 275px 200px;
+    gap: 1rem;
+  }
+}
+@container (max-width: 289px) {
+  .panel .summary {
+    grid-template-columns: 1fr;
+  }
+  .panel .summary > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .panel .summary > label {
+    flex-wrap: wrap;
+  }
+}
+.panel fieldset > label:not(.check),
+.panel fieldset .inputs label {
+  display: block;
+  cursor: auto;
+}
+.panel fieldset .inputs input[type="number"] {
+  padding: 0.4rem;
+}

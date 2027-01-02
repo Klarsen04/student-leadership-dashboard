@@ -68,3 +68,12 @@ A Program can include an optional `flyer` field with an HTTPS Canva design URL o
 Use up to 40 plans per file (6 MiB maximum), 120 characters per title and 2,000 per description. An optional preview is the raw base64 of a JPEG up to 700,000 encoded characters. Set alternate to true for an option and omit dates for an unscheduled idea. Never include resident information.
 
 Each plan accepts up to 12 entries. A task needs a label of up to 70 characters. A program needs start and end times on the same local day. Date matches use the title and day across the loaded schedule, including items visible from Calendar and Tasks. Check for conflicts and similar names before saving. If a date changes, edit the existing item to avoid an extra entry.
+
+## Shopping calculator
+
+Open **Year → RA duties → Boards & programs → Shopping calculator**. Under **Import shopping lists**, choose the original shopping calculator HTML for the full set, a gallery JSON with priced materials, or **Use saved gallery materials** if your gallery includes them. The importer reads the product and list data without running HTML scripts. It accepts HTTPS links to Dollar Tree, Target and Amazon. Prices come from the file and can be edited. No order is placed.
+
+- The displayed list always shows its own totals. Select **Include in budget** for the estimates you want. Use a combined list or its individual lists to avoid counting the same supplies twice. Each row belongs to one list. Record a purchase once and mark reused supplies **Have it** elsewhere.
+- The board and program budgets start at $150 and $350. Change either amount and leave the field or press Enter. **After shopping** is the budget minus all purchases in that category minus the remaining cost of included lists. **Have it** costs nothing. **Bought** records spending even on an excluded list. Uncheck a status to put the item back on the shopping list.
+- Enter the number of packs and actual unit price. Use **Other costs** for costs outside the item prices. **Only show items left to buy** hides checked and zero-cost rows.
+- Wait for **Synced to your account**. Reimporting keeps matching list names and their edits and adds new names. This data is separate from calendar entries, proposals and the gallery backup. The open calculator refreshes on focus and about every 30 seconds while visible. If an update fails, retry before navigating away. If another device changed the same field, discard the pending edits to load the saved version and reapply your change.
