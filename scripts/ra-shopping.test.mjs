@@ -138,3 +138,26 @@ test("reject unsafe links, scripts, missing lists and invalid edits", () => {
   assert.throws(() => change(d, "status", "need", "wrong"));
   assert.throws(() => change(d, "name", "Paper", "x"));
 });
+
+test("program extras move from estimate to paid without changing the board budget", () => {
+  const initial = load();
+  const list = 3;
+  const name = initial.lists[list].name;
+  const row = initial.lists[list].items.length - 1;
+  const edit = (doc, field, previous, value) =>
+    applyShopping(doc, { list, name, row, field, previous, value });
+  const adjusted = applyShopping(initial, {
+    field: "limit",
+    group: "boards",
+    previous: 15000,
+    value: 12000,
+  });
+  const active = edit(adjusted, "included", false, true);
+  const quoted = edit(active, "cents", 0, 17580);
+  const before = budget(quoted, "programs");
+  assert.equal(before.need, 17580 + 3 * 125);
+  const paid = edit(quoted, "status", "need", "bought");
+  assert.equal(budget(paid, "programs").spent, 17580);
+  assert.equal(budget(paid, "programs").left, before.left);
+  assert.equal(budget(paid, "boards").left, 12000);
+});
