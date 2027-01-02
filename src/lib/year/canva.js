@@ -41,3 +41,24 @@ export function canvaThumbnail(value) {
     return null;
   }
 }
+
+// Keep signed image URLs in memory only. Canva's API edit URLs are temporary,
+// so use the stable design ID when saving a selection to the gallery.
+export function designSummary(design) {
+  if (typeof design?.id !== "string" || !/^[\w-]{1,128}$/.test(design.id)) return null;
+  return {
+    id: design.id,
+    title:
+      typeof design.title === "string" && design.title.trim() ? design.title : "Untitled design",
+    updated: Number.isSafeInteger(design.updated_at) ? design.updated_at : null,
+    image: canvaThumbnail(design.thumbnail?.url),
+    link: "https://www.canva.com/design/" + design.id + "/edit",
+  };
+}
+
+export function previewIssue(status) {
+  if (status === 403 || status === 404)
+    return "Canva can’t open this design. Check the account or choose another design.";
+  if (status === 429) return "Canva is busy. Leadora will retry automatically.";
+  return "Canva didn’t return a preview. Leadora will retry automatically.";
+}

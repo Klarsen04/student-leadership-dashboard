@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
-import { authorize, configured, connect, disconnect, previews, Reconnect } from "@/lib/canva";
+import {
+  authorize,
+  configured,
+  connect,
+  disconnect,
+  previews,
+  recentDesigns,
+  Reconnect,
+} from "@/lib/canva";
 
 const cookieName = "leadora-canva-flow";
 const cookie = () => ({
@@ -16,6 +24,7 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status, 
 const input = z.discriminatedUnion("action", [
   z.object({ action: z.literal("connect") }),
   z.object({ action: z.literal("disconnect") }),
+  z.object({ action: z.literal("recent"), query: z.string().trim().max(255) }),
   z.object({
     action: z.literal("previews"),
     ids: z.array(z.string().regex(/^[\w-]{1,128}$/)).max(40),
@@ -38,6 +47,7 @@ export async function POST(request: NextRequest) {
       response.cookies.set(cookieName, flow, { ...cookie(), maxAge: 600 });
       return response;
     }
+    if (body.data.action === "recent") return json(await recentDesigns(owner, body.data.query));
     return json(await previews(owner, body.data.ids));
   } catch (error) {
     return error instanceof Reconnect ? json({ status: "reconnect" }) : json({}, 503);
