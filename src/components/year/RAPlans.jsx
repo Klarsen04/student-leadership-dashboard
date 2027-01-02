@@ -11,9 +11,42 @@ import {
   proposalNote,
 } from "@/lib/year/raPlans";
 import { useScheduleRefresh } from "@/lib/useScheduleRefresh";
-import { accountGallery, previewFile, removeGallery, saveGallery } from "@/lib/year/gallerySync";
+import {
+  accountGallery,
+  appendDesigns,
+  previewFile,
+  removeGallery,
+  saveGallery,
+} from "@/lib/year/gallerySync";
 import { galleryFile } from "@/lib/year/raGallery";
 import { fmt, hm, uid } from "@/lib/year/planner";
+
+function GalleryInput({ children, disabled, onFile }) {
+  return (
+    <label>
+      {children}
+      <input
+        type="file"
+        accept=".json,application/json"
+        disabled={disabled}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) onFile(file);
+        }}
+      />
+    </label>
+  );
+}
+
+function downloadBackup(file) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Leadora-RA-backup.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
 
 function Flyer({ url, title }) {
   return isCanvaFlyer(url) ? (
@@ -199,6 +232,7 @@ export default function RAPlans({ owner, data, busy, ...props }) {
   const [local, setLocal] = useState(null);
   const [pending, setPending] = useState(null);
   const [progress, setProgress] = useState("");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [syncError, setSyncError] = useState("");
   const panel = useRef(null);
@@ -230,7 +264,10 @@ export default function RAPlans({ owner, data, busy, ...props }) {
     try {
       const result = await accountGallery(owner, account?.revision);
       if (token !== request.current) return;
-      if (result) setAccount(result);
+      if (result) {
+        setAccount(result);
+        setNotice("");
+      }
       setSyncError("");
     } catch (e) {
       if (token === request.current) setSyncError(e.message);
@@ -255,33 +292,45 @@ export default function RAPlans({ owner, data, busy, ...props }) {
     }
   }
 
-  async function upload(file) {
+  async function upload(file, replace = false) {
     if (locked) return;
     ++request.current;
     setProgress("Checking file…");
     setError("");
+    setNotice("");
     try {
-      const next = await previewFile(file);
+      const incoming = await previewFile(file);
       if (!account || syncError) {
-        setPending(next);
+        setPending(incoming);
         setError("Preview only. Reload the account gallery before saving this file.");
         return;
       }
-      if (
-        account.gallery &&
-        !window.confirm(
-          "Replace " +
-            account.gallery.file.name +
-            " on all your devices with " +
-            file.name +
-            "? Saved notes and calendar dates will stay as they are."
-        )
-      )
-        return;
-      setPending(next);
+      const current = account.gallery;
+      let next = incoming;
+      let message = "";
+      if (current && !replace) {
+        next = await appendDesigns(current, incoming);
+        const count = next.plans.length - current.plans.length;
+        const skipped = incoming.plans.length - count;
+        if (!count) {
+          setPending(null);
+          setNotice("All designs already in your gallery. Saved versions kept.");
+          return;
+        }
+        message = "Added " + count + (skipped ? " · Skipped " + skipped + " already listed" : "");
+      } else if (current) {
+        if (!window.confirm(
+          "Replace all " + current.plans.length + " designs on every device with " + file.name +
+          "? Designs and Canva links missing from this file will be lost. Notes and calendar dates stay as they are."
+        )) return;
+        message = "Gallery replaced";
+      }
+      // Retry only the source file against the latest account revision.
+      setPending(incoming);
       setProgress("Saving to your account…");
-      const revision = await saveGallery(owner, account.revision, file);
+      const revision = await saveGallery(owner, account.revision, next.file);
       setAccount({ revision, gallery: next });
+      setNotice(message);
       setPending(null);
     } catch (e) {
       setError(e.message);
@@ -319,6 +368,7 @@ export default function RAPlans({ owner, data, busy, ...props }) {
       return;
     ++request.current;
     setProgress("Removing gallery…");
+    setNotice("");
     setError("");
     try {
       const revision = await removeGallery(owner, account.revision);
@@ -347,22 +397,14 @@ export default function RAPlans({ owner, data, busy, ...props }) {
     <details className="raPlans" ref={panel} onToggle={openPanel}>
       <summary>Boards &amp; programs · {saved.length} saved proposals</summary>
       <p>
-        Upload a JSON file to save the gallery and its pictures to your account across devices.
+        {account?.gallery
+          ? "Add new designs across your devices. Matching titles of the same type keep their saved pictures, details and Canva links."
+          : "Upload a JSON file to save the gallery and its pictures to your account across devices."}{" "}
         Notes and calendar dates are added only when you choose them.
       </p>
-      <label>
-        {account?.gallery ? "Replace account gallery" : "Upload gallery"}
-        <input
-          type="file"
-          accept=".json,application/json"
-          disabled={locked || !owner}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) upload(file);
-          }}
-        />
-      </label>
+      <GalleryInput disabled={locked || !owner} onFile={upload}>
+        {account?.gallery ? "Add designs from JSON" : "Upload gallery"}
+      </GalleryInput>
       <div role="status">
         {progress ||
           (preview && (
@@ -374,6 +416,7 @@ export default function RAPlans({ owner, data, busy, ...props }) {
                   : "On this device only"}
               {" · "}
               {preview.file.name} · {preview.plans.length} designs
+              {notice && !pending && " · " + notice}
             </p>
           ))}
       </div>
@@ -399,7 +442,7 @@ export default function RAPlans({ owner, data, busy, ...props }) {
             disabled={locked || !account || !!syncError}
             onClick={() => upload(pending.file)}
           >
-            Save preview to account
+            {account?.gallery ? "Add new designs to account" : "Save preview to account"}
           </button>
           <button
             className="textBtn"
@@ -425,6 +468,16 @@ export default function RAPlans({ owner, data, busy, ...props }) {
       {(preview || local) && (
         <details>
           <summary>Manage gallery</summary>
+          {account?.gallery && !pending && (
+            <>
+              <button className="soft" disabled={locked} onClick={() => downloadBackup(account.gallery.file)}>
+                Download account backup
+              </button>
+              <GalleryInput disabled={locked || !!syncError} onFile={(file) => upload(file, true)}>
+                Replace entire gallery on all devices
+              </GalleryInput>
+            </>
+          )}
           {local && <p>Separate copy in this browser · {local.file.name}</p>}
           <div className="actions">
             {local && account?.gallery && !pending && (

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   accountGallery,
+  appendDesigns,
   previewFile,
   removeGallery,
   saveGallery,
@@ -126,4 +127,78 @@ test("a full 6 MiB gallery preserves all seven boards and five flyers across thr
   const { gallery } = await accountGallery("owner", "old");
   assert.equal(gallery.plans.length, 12);
   assert.ok((await gallery.file.text()) === content);
+});
+
+function gallery(plans, fields = {}) {
+  const content = JSON.stringify({ format: "leadora-ra-v1", plans, ...fields });
+  return previewFile(new File([content], "designs.json"));
+}
+
+test("adding designs keeps saved Canva links, previews, dates and extra fields intact", async () => {
+  const saved = { ...program, flyer: "https://www.canva.com/design/saved/edit" };
+  const current = await gallery([saved, board], { versionNote: "keep me" });
+  const option = { ...board, title: "Garden party", alternate: true, dates: [] };
+  const otherType = { ...program, title: board.title };
+  const incoming = await gallery([
+    { ...program, title: "  GAMES ", preview: "ZGVm" },
+    { ...board, detail: "older text", dates: [] },
+    option,
+    { ...option, title: "Garden   Party" },
+    otherType,
+  ]);
+  const next = await appendDesigns(current, incoming);
+  assert.deepEqual(JSON.parse(await next.file.text()), {
+    format: "leadora-ra-v1",
+    plans: [saved, board, option, otherType],
+    versionNote: "keep me",
+  });
+  assert.equal(next.plans[2].items.length, 0);
+  assert.equal(next.plans[2].alternate, true);
+  assert.equal(await appendDesigns(next, incoming), next);
+  assert.equal(current.plans.length, 2);
+});
+
+test("combined count and byte limits reject the whole addition without removing matches", async () => {
+  const boards = Array.from({ length: 40 }, (_, i) => ({ ...board, title: "Design " + i }));
+  const full = await gallery(boards);
+  assert.equal(await appendDesigns(full, await gallery([boards[0]])), full);
+  await assert.rejects(appendDesigns(full, await gallery([board])), /40/);
+  const large = await gallery(
+    boards.slice(0, 9).map((entry) => ({ ...entry, preview: "YWJj".repeat(174000) }))
+  );
+  await assert.rejects(
+    appendDesigns(large, await gallery([{ ...board, preview: "YWJj".repeat(10000) }])),
+    /6 MiB/
+  );
+  assert.equal(large.plans.length, 9);
+});
+
+test("retrying against another device's revision preserves its changes and saves only new designs", async (t) => {
+  const original = await gallery([program]);
+  const incoming = await gallery([program, board]);
+  const remote = { ...program, flyer: "https://www.canva.com/design/new/edit" };
+  const other = { ...board, title: "Another design" };
+  const latest = await gallery([remote, other]);
+  let file = latest.file;
+  let revision = "remote";
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    const params = new URL(path, "http://localhost").searchParams;
+    if (options.method === "PUT") {
+      if (params.get("revision") !== revision) {
+        return Response.json({ error: "Reload" }, { status: 409 });
+      }
+      file = new File([options.body], "merged.json");
+      revision = "merged";
+      return Response.json({ revision });
+    }
+    if (params.has("part")) return new Response(file);
+    return Response.json({ revision, name: file.name, parts: 1, size: file.size });
+  });
+  const stale = await appendDesigns(original, incoming);
+  await assert.rejects(saveGallery("owner", "old", stale.file), /Reload/);
+  const updated = await accountGallery("owner", "old");
+  const next = await appendDesigns(updated.gallery, incoming);
+  await saveGallery("owner", updated.revision, next.file);
+  const second = await accountGallery("owner", "remote");
+  assert.deepEqual(JSON.parse(await second.gallery.file.text()).plans, [remote, other, board]);
 });
