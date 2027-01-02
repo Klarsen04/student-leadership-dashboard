@@ -17,6 +17,18 @@ The whole file, including its embedded previews, is saved privately in the signe
 3. Check the design title and edit time above the picture. Leadora checks when you open the gallery, return to it, or leave it visible for a minute. **Refresh previews** checks immediately. Canva can take time to regenerate a thumbnail. Editing the same design needs no new import or link. Switching designs updates the gallery across devices and leaves notes, events and local copies alone.
 4. If the image is unavailable, check the linked design, use **Reconnect Canva** if prompted or disconnect and connect the account that owns the flyer. Disconnecting removes the connection across devices. The imported images, links and original Canva designs stay intact.
 
+### Connected but still seeing the old picture?
+
+| What you see | What to do |
+| --- | --- |
+| **Link a Canva design for automatic previews** on an older deployment | Expand the program, open **Link Canva flyer** or **Change Canva link**, paste the address from the open Canva editor and select **Save link**. |
+| **Not linked** or **Short link** | Choose the edited design once. Connecting the account alone cannot identify which design belongs to each program. |
+| **Canva preview** with the wrong title or edit time | Check whether you edited a copy. Use **Change Canva link → Choose from Canva** to select that copy. |
+| **Canva preview** with the correct design | Wait for Canva to save the edit, then select **Refresh previews**. The gallery displays the thumbnail supplied by Canva. |
+| **Saved gallery preview** | Check whether the gallery is saved to the account, whether Canva is connected and whether the gallery shows a sync error. |
+
+You can keep the original JSON as a backup. Replacing the gallery with that older file will also replace any links you added since importing it.
+
 ### One-time deployment setup
 
 - In the [Canva Developer Portal](https://www.canva.com/developers/), configure a **Canva for your platform** app using user authorization. Enable only `design:meta:read`. Register the exact redirect URL for your deployment, for example `https://leadora.dpdns.org/api/year/canva`. Use the same origin as `NEXTAUTH_URL`. Check [Canva app types and availability](https://www.canva.dev/docs/apps/quickstart/) before distributing the app.
