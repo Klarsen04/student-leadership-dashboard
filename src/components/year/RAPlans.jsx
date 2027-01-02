@@ -1,5 +1,6 @@
 "use client";
 
+import Shopping from "./Shopping";
 import { useEffect, useRef, useState } from "react";
 import { CanvaControls, editedAt, FlyerLink, useCanva } from "./CanvaFlyers";
 import { designId, withFlyer } from "@/lib/year/canva";
@@ -396,6 +397,7 @@ export default function RAPlans({ owner, data, busy, ...props }) {
   return (
     <details className="raPlans" ref={panel} onToggle={openPanel}>
       <summary>Boards &amp; programs · {saved.length} saved proposals</summary>
+      {owner && <Shopping key={owner} owner={owner} gallery={account?.gallery?.file} />}
       <p>
         {account?.gallery
           ? "Add new designs across your devices. Matching titles of the same type keep their saved pictures, details and Canva links."
