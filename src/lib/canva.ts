@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { decode, encode } from "next-auth/jwt";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { canvaThumbnail } from "./year/canva";
+import { designSummary, previewIssue } from "./year/canva";
 
 const base = "https://api.canva.com/rest/v1/";
 const key = "connection";
@@ -165,33 +165,56 @@ async function accessToken(userId: string) {
   }
 }
 
+async function designs(token: string, path: string, signal: AbortSignal) {
+  const response = await fetch(base + "designs" + path, {
+    headers: { Authorization: "Bearer " + token, "Cache-Control": "no-cache" },
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  if (response.status === 401) throw new Reconnect();
+  return response;
+}
+
+export async function recentDesigns(userId: string, query: string) {
+  const token = await accessToken(userId);
+  if (!token) throw new Reconnect();
+  const params = new URLSearchParams({ sort_by: "modified_descending", limit: "12" });
+  if (query) params.set("query", query);
+  const response = await designs(token, "?" + params, AbortSignal.timeout(9000));
+  if (!response.ok) throw Error();
+  const { items } = await response.json();
+  return { items: items.map(designSummary).filter(Boolean) };
+}
+
 export async function previews(userId: string, ids: string[]) {
   const token = await accessToken(userId);
   if (!token) return { status: "disconnected" };
   const images: Record<string, string> = Object.create(null);
+  const details: Record<string, { title?: string; updated?: number | null; issue?: string }> =
+    Object.create(null);
   const unique = [...new Set(ids)];
   const signal = AbortSignal.timeout(9000);
   for (let i = 0; i < unique.length; i += 5) {
     await Promise.all(
       unique.slice(i, i + 5).map(async (id) => {
         try {
-          const response = await fetch(base + "designs/" + id, {
-            headers: { Authorization: "Bearer " + token },
-            cache: "no-store",
-            redirect: "error",
-            signal,
-          });
-          if (response.status === 401) throw new Reconnect();
-          if (!response.ok) return;
-          const { design } = await response.json();
-          const url = canvaThumbnail(design?.thumbnail?.url);
-          if (design?.id === id && url) images[id] = url;
+          const response = await designs(token, "/" + id, signal);
+          if (!response.ok) {
+            details[id] = { issue: previewIssue(response.status) };
+            return;
+          }
+          const summary = designSummary((await response.json()).design);
+          if (!summary || summary.id !== id) throw Error();
+          const { title, updated, image } = summary;
+          if (image) images[id] = image;
+          details[id] = { title, updated, issue: image ? undefined : previewIssue(200) };
         } catch (error) {
           if (error instanceof Reconnect) throw error;
-          // One inaccessible flyer should not hide the other previews.
+          details[id] = { issue: previewIssue(0) };
         }
       })
     );
   }
-  return { status: "connected", images };
+  return { status: "connected", images, details };
 }

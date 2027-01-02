@@ -13,9 +13,21 @@ The whole file, including its embedded previews, is saved privately in the signe
 ## Automatic Canva previews
 
 1. Open your saved account gallery and choose **Connect Canva**. Sign in to the Canva account that can open the flyers and approve read-only access. The connection follows your Leadora account across devices.
-2. Full Canva design links already in the gallery work automatically. For a missing or shortened link, open the flyer in Canva, copy the browser address containing `/design/`, expand the matching program in Leadora and choose **Link Canva flyer** or **Change Canva link**. Paste the address and choose **Save link** once. This updates the account gallery, leaving existing notes, events and separate device copies alone.
-3. Edit that same design in Canva. Leadora checks when the gallery opens, when you return to the tab and every minute while visible. Canva may take time to regenerate the thumbnail. No JSON reimport is needed. Changes to a flyer’s text do not reschedule an event.
+2. The connection and each flyer link are separate. Check the **flyers linked** count. For **Not linked** or **Short link**, expand the program and select **Choose from Canva**. Review recent designs or search by title, then confirm the exact copy you edited. For an already linked program, open **Change Canva link** to choose another copy. You can also paste the full browser address containing `/design/` and select **Save link**.
+3. Check the design title and edit time above the picture. Leadora checks when you open the gallery, return to it, or leave it visible for a minute. **Refresh previews** checks immediately. Canva can take time to regenerate a thumbnail. Editing the same design needs no new import or link. Switching designs updates the gallery across devices and leaves notes, events and local copies alone.
 4. If the image is unavailable, check the linked design, use **Reconnect Canva** if prompted or disconnect and connect the account that owns the flyer. Disconnecting removes the connection across devices. The imported images, links and original Canva designs stay intact.
+
+### Connected but still seeing the old picture?
+
+| What you see | What to do |
+| --- | --- |
+| **Link a Canva design for automatic previews** on an older deployment | Expand the program, open **Link Canva flyer** or **Change Canva link**, paste the address from the open Canva editor and select **Save link**. |
+| **Not linked** or **Short link** | Choose the edited design once. Connecting the account alone cannot identify which design belongs to each program. |
+| **Canva preview** with the wrong title or edit time | Check whether you edited a copy. Use **Change Canva link → Choose from Canva** to select that copy. |
+| **Canva preview** with the correct design | Wait for Canva to save the edit, then select **Refresh previews**. The gallery displays the thumbnail supplied by Canva. |
+| **Saved gallery preview** | Check whether the gallery is saved to the account, whether Canva is connected and whether the gallery shows a sync error. |
+
+You can keep the original JSON as a backup. Replacing the gallery with that older file will also replace any links you added since importing it.
 
 ### One-time deployment setup
 

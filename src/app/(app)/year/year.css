@@ -1430,3 +1430,32 @@ main:has(.yr) {
   .yr .raPlans, .yr .raPlans .raPlanCard { padding-inline: 0.65rem; }
   .yr .raPlans .actions { gap: 0 1rem; }
 }
+
+.yr .canvaChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: .25rem;
+}
+.yr .canvaChoices button {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  gap: .75rem;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.yr .canvaChoices img {
+  width: 4rem;
+  height: 5rem;
+  object-fit: contain;
+  flex: none;
+}
+.yr .raPlanCard summary .canvaSource {
+  margin-block: .45rem;
+  font-weight: 600;
+  color: var(--purple);
+}

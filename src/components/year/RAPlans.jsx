@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CanvaControls, FlyerLink, useCanva } from "./CanvaFlyers";
+import { CanvaControls, editedAt, FlyerLink, useCanva } from "./CanvaFlyers";
 import { designId, withFlyer } from "@/lib/year/canva";
 import Image from "next/image";
 import {
@@ -34,6 +34,7 @@ function PlanCard({ plan, data, items, locked, today, save, edit, canva, link })
   const id = designId(plan.flyer);
   const thumbnail = id && Object.hasOwn(canva.images || {}, id) && canva.images[id];
   const live = thumbnail && canva.images !== failed ? thumbnail : null;
+  const info = id && Object.hasOwn(canva.details || {}, id) && canva.details[id];
   const title = planTitle(plan);
   const note = data.notes.find((n) => n.title === title);
   const matching = (item) => data.items.filter((row) =>
@@ -97,8 +98,17 @@ function PlanCard({ plan, data, items, locked, today, save, edit, canva, link })
             {fmt(program.date)} · {hm(program.time)} – {hm(program.end)}
           </small>
         )}
+        {plan.type === "Program" && (
+          <small className="canvaSource">
+            {live ? "Canva preview · " + (info?.title || plan.title) + editedAt(info?.updated)
+              : canva.status !== "connected" ? "Saved gallery preview"
+              : !id ? (plan.flyer ? "Short link" : "Not linked") + " · Open this program and choose from Canva"
+              : info?.issue || "Image failed to load. Check your Canva link."}
+          </small>
+        )}
         {(live || plan.image) && (
           <Image
+            key={live ? id + ":" + info?.updated : "import"}
             unoptimized
             width={plan.type === "Board" ? 1450 : 393}
             height={plan.type === "Board" ? 720 : 509}
@@ -108,12 +118,9 @@ function PlanCard({ plan, data, items, locked, today, save, edit, canva, link })
             alt={plan.title + (plan.type === "Board" ? " board and door" : " flyer")}
           />
         )}
-        {link && plan.type === "Program" && canva.status === "connected" && (
-          <small>{live ? "Canva preview" : id ? "Canva preview unavailable · Check access or change link" : "Link a Canva design for automatic previews"}</small>
-        )}
       </summary>
       <Flyer url={plan.flyer} title={plan.title} />
-      {link && plan.type === "Program" && <FlyerLink {...{ plan, locked, link }} />}
+      {link && plan.type === "Program" && <FlyerLink {...{ plan, locked, link, canva }} />}
       <p style={{ whiteSpace: "pre-line" }}>{plan.detail}</p>
       <div className="actions">
         {note ? (

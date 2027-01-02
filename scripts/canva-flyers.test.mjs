@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canvaThumbnail, designId, withFlyer } from "../src/lib/year/canva.js";
+import {
+  canvaThumbnail,
+  designId,
+  designSummary,
+  previewIssue,
+  withFlyer,
+} from "../src/lib/year/canva.js";
 import { planLimit, readPlans } from "../src/lib/year/raPlans.js";
 
 const link = "https://www.canva.com/design/DA_123-abc/share/edit?utm_source=test";
@@ -90,4 +96,42 @@ test("a linked proposal keeps its dates and supplies the new URL to future calen
   assert.deepEqual(JSON.parse(await linked.text()).plans[0].dates, [date]);
   assert.equal(plan.items[0].flyer, link);
   assert.equal(plan.items[0].time, date.time);
+});
+
+test("selecting from Canva repairs a missing or short link without storing temporary URLs", async () => {
+  const design = designSummary({
+    id: "D_Selected",
+    title: "Edited copy",
+    updated_at: 1700000000,
+    thumbnail: { url: "https://document-export.canva.com/image.png?temporary=1" },
+    urls: { edit_url: "https://www.canva.com/api/design/temporary/edit" },
+  });
+  assert.equal(design.updated, 1700000000);
+  assert.equal(design.title, "Edited copy");
+  for (const flyer of [undefined, "https://canva.link/abc", "https://www.canva.com/d/share"]) {
+    const raw = { format: original.format, plans: [board, { ...program, flyer }] };
+    const saved = await withFlyer(new File([JSON.stringify(raw)], "ra.json"), 1, design.link);
+    const text = await saved.text();
+    const plans = readPlans(text);
+    assert.equal(designId(plans[1].flyer), design.id);
+    assert.equal(plans[1].image, program.preview);
+    assert.equal(plans[0].image, board.preview);
+    assert.ok(!text.includes("temporary"));
+  }
+});
+
+test("recent Canva designs use validated IDs and thumbnail origins", () => {
+  for (const id of [undefined, null, "", "x/y", "../", "?query", "x".repeat(129)]) {
+    assert.equal(designSummary({ id }), null);
+  }
+  const item = designSummary({ id: "D_123", thumbnail: { url: "https://example.org/a.png" } });
+  assert.equal(item.image, null);
+  assert.equal(item.title, "Untitled design");
+  assert.equal(item.link, "https://www.canva.com/design/D_123/edit");
+});
+
+test("distinguish inaccessible designs from rate limits and pending thumbnails", () => {
+  for (const code of [403, 404]) assert.match(previewIssue(code), /account/);
+  assert.match(previewIssue(429), /busy/);
+  assert.match(previewIssue(200), /retry/);
 });
